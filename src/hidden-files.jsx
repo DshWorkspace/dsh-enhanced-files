@@ -3,7 +3,6 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { IconEyeOffOutlineRegular, IconEyeOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import css from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/FilesBody.module.css'
 import { name } from './preferences.js'
-import { adaptPreview } from './preview-slots.js'
 import './hidden-files.css'
 
 const storageKey = `${name}.show-hidden`
@@ -24,7 +23,7 @@ export function HiddenToggle({ visibility, t }) {
 
 // 原生搜索控制器与导航组件直接订阅同一工作区对象。保留对象身份，让正在进行的搜索
 // 也能收到全局变化，由 DSH 取消旧请求、重查并更新结果数量和空结果提示。
-function shareVisibility(source, visibility) {
+export function shareVisibility(source, visibility) {
   const { getSnapshot, subscribe } = source
   let original
   let snapshot
@@ -102,17 +101,5 @@ export function installHiddenFiles(ctx, t) {
       () => <HiddenToggle visibility={visibility} t={t} />)
   })
 
-  // Codex 的目录链接使用 directoryPath。交给原生 path 定位，只临时展开目标的隐藏祖先。
-  adaptPreview(ctx, 'sidebar.right.pane.tab', '@deepseek-ai/dsh-client-ui-sidebar-files', Native =>
-    function FilesPage(props) {
-      const info = props.useTabInfo()
-      const { tab } = info
-      const { navigation } = tab
-      const { directoryPath, ...params } = navigation.params ?? {}
-      const target = directoryPath === undefined ? info : {
-        ...info, tab: { ...tab, navigation: { ...navigation, params: { ...params, path: directoryPath } } },
-      }
-      return <Native {...props} useTabInfo={() => target} />
-    })
   return visibility
 }

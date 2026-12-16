@@ -14,6 +14,8 @@ const client = await build({
   outfile: 'dist/client.js',
   bundle: true,
   platform: 'browser',
+  // filesFace 只需要错误类型，避免把协议包的 Host 服务一起打入浏览器。
+  alias: { '@deepseek-ai/dsh-typert-protocol': '@deepseek-ai/dsh-typert-protocol/src/remote-error.ts' },
   format: 'cjs',
   external: pkg.dsh.client.external,
   banner: { js: `window.__ModuleLoader__.load({ id: ${JSON.stringify(pkg.name)}, factory: (require) => { const module = { exports: {} };` },
@@ -28,7 +30,7 @@ await mkdir(dirname(entry.path), { recursive: true })
 await writeFile(entry.path, entry.text.trimEnd() + meta + ' });\n')
 
 const bundled = Object.keys(pkg.devDependencies).filter(name => name.startsWith('@deepseek-ai/'))
-bundled.push('parse5', 'entities')
+bundled.push('parse5', 'entities', '@deepseek-ai/dsh-typert-protocol', '@deepseek-ai/dsh-error')
 const notices = await Promise.all(bundled.map(async name => {
   const directory = join(root, 'node_modules', name)
   return `${name}\n\n${await readFile(join(directory, 'LICENSE'), 'utf8')}`

@@ -1,5 +1,5 @@
 /* 文件页已有标题栏按钮。预览旁的导航没有标题栏，沿用原生按钮，给它留出框外的位置。 */
-[data-files-page]:has([data-slot="sidebar.right.tab.files.actions"] [data-files-show-hidden])
+[data-folder-host="page"]
   [data-files-navigator] [data-files-show-hidden] {
   display: none;
 }

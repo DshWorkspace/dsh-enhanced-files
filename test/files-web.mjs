@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { mkdir, rename, symlink, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 /** 用两个完全独立的目录模拟 WSL 项目与交付镜像。 */
 export async function prepareFiles(workspace, external) {
@@ -46,19 +46,65 @@ export async function checkDirectories(page, workspace, external) {
   await sidebar.click()
   const manual = row(join(external, 'manual'))
   await manual.waitFor()
+  const pageBody = page.locator('[data-files-page]:visible')
+  const action = key => pageBody.locator('[data-folder-action="' + key + '"]')
+  const location = path => pageBody.locator('[data-files-root="' + path + '"]')
+  const title = pageBody.locator('[data-path-label][data-files-path]')
+  const step = path => page.locator('[data-folder-step="' + path + '"]:visible')
+  const endpoint = new URL('/api/dsh-enhanced-files', page.url()).href
+  const openButton = pageBody.locator('[data-open-target="directory"] button')
+  const [launch] = await Promise.all([page.waitForRequest('**/open-in-app/open'), openButton.first().click()])
+  assert.equal(launch.postDataJSON().path, external)
+  await openButton.last().click()
+  const [chosen] = await Promise.all([page.waitForRequest('**/open-in-app/open'), menu.getByText(/Visual Studio Code|VS Code/).first().click()])
+  assert.deepEqual(chosen.postDataJSON(), { app: 'vscode', path: external })
+  await pageBody.locator('[data-files-search-toggle]').click()
+  const externalInput = pageBody.locator('[data-files-search]')
+  await externalInput.fill('intro.txt')
+  await pageBody.locator('[data-files-view="search"]').getByText('intro.txt', { exact: true }).waitFor()
+  // 保留一次未完成的查询，确认切换目录会取消请求，不把旧查询带到新的根。
+  const stalled = request => request.url() === endpoint && request.postDataJSON().search?.query === 'delayed'
+  const delay = route => { if (!stalled(route.request())) return route.fallback() }
+  await page.route(endpoint, delay)
+  const [request] = await Promise.all([page.waitForRequest(stalled), externalInput.fill('delayed')])
+  const cancelled = page.waitForEvent('requestfailed', event => event === request)
+  await manual.locator('[data-folder-action="enter"]').first().click()
+  await cancelled
+  await page.unroute(endpoint, delay)
+  await location(join(external, 'manual')).waitFor()
+  assert.equal(await externalInput.count(), 0)
+  await action('up').click()
+  await manual.locator('button[aria-current="true"]').waitFor()
+  await title.hover()
+  await step(dirname(external)).click()
+  await location(dirname(external)).waitFor()
+  await action('back').click()
+  await manual.waitFor()
   const eye = page.locator('[data-files-page]:visible [data-files-show-hidden]:visible')
   assert.equal(await eye.getAttribute('aria-pressed'), 'false')
   const hidden = row(join(external, '.outside.txt'))
   assert.equal(await hidden.count(), 0)
   await eye.click()
   await hidden.waitFor()
-  const endpoint = new URL('/api/dsh-enhanced-files', page.url()).href
   const data = { root: external, path: join(external, 'escape') }
   assert.equal((await page.request.post(endpoint, { data })).status(), 403)
-  const guest = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
-  assert.ok([401, 403].includes(guest.status), '匿名目录请求应被拒绝，实际 ' + guest.status)
+  const searchOptions = { query: 'intro.txt', includeHidden: false, respectGitignore: true, excludedPaths: [] }
+  assert.equal((await page.request.post(endpoint, { data: { ...data, search: searchOptions } })).status(), 403)
+  for (const search of [undefined, searchOptions]) {
+    const guest = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ root: external, path: external, search }) })
+    assert.ok([401, 403].includes(guest.status), '匿名目录请求应被拒绝，实际 ' + guest.status)
+  }
   assert.equal(await row(join(external, 'escape')).getAttribute('data-files-entry'), 'other')
+  await row(join(external, 'escape')).locator('[data-folder-action="enter"]').click()
+  await row(join(external, 'escape/lines.txt')).waitFor()
+  await action('back').click()
+  await manual.waitFor()
   const child = manual.getByText('manual', { exact: true })
+  // 上跳时原生定位已展开刚离开的目录。后退恢复该次定位，先折叠再检查重新展开。
+  await manual.locator('button[aria-current="true"][aria-expanded="true"]').waitFor()
+  await child.click()
+  await manual.locator('button[aria-expanded="false"]').waitFor()
   await child.click()
   const intro = row(join(external, 'manual/intro.txt'))
   await intro.waitFor()
@@ -74,6 +120,11 @@ export async function checkDirectories(page, workspace, external) {
   await child.click()
   await row(join(external, 'manual/intro.txt')).getByText('intro.txt', { exact: true }).click()
   await page.getByText('External directory sample', { exact: true }).first().waitFor()
+  await page.locator('[data-textpreview-path]:visible').first().hover()
+  await step(join(external, 'manual')).click()
+  await location(join(external, 'manual')).waitFor()
+  await action('project').click()
+  await location(workspace).waitFor()
   await target.click()
   await manual.waitFor()
   // 验证系统操作交给 Host 的目标。测试不应在开发者桌面上真正打开窗口。
@@ -105,6 +156,40 @@ export async function checkDirectories(page, workspace, external) {
   await root.click()
   const privateFile = row(join(workspace, '.private.txt'))
   await privateFile.waitFor()
+  await action('up').click()
+  await location(dirname(workspace)).waitFor()
+  await row(external).locator('[data-folder-action="enter"]').first().click()
+  await manual.waitFor()
+  await action('back').click()
+  await location(dirname(workspace)).waitFor()
+  await action('forward').click()
+  await manual.waitFor()
+  await action('address').click()
+  const address = page.locator('[data-folder-popup] input:visible')
+  await address.fill(join(external, 'missing'))
+  await address.press('Enter')
+  await pageBody.locator('[data-files-row="failed"]').waitFor()
+  await action('back').click()
+  await manual.waitFor()
+  await action('address').click()
+  await address.fill('../alpha/nested')
+  await address.press('Enter')
+  await location(join(workspace, 'nested')).waitFor()
+  await title.hover()
+  await step(workspace).click()
+  await privateFile.waitFor()
+  await action('back').click()
+  await location(join(workspace, 'nested')).waitFor()
+  await action('up').click()
+  await privateFile.waitFor()
+  assert.equal(await action('forward').isDisabled(), true)
+  await title.focus()
+  await title.press('Enter')
+  await step('/').click()
+  await location('/').waitFor()
+  assert.equal(await action('up').isDisabled(), true)
+  await action('project').click()
+  await privateFile.waitFor()
   const search = page.locator('[data-files-search-toggle]:visible')
   const input = page.locator('[data-files-search]:visible')
   const button = await search.boundingBox()
@@ -135,7 +220,7 @@ export async function checkDirectories(page, workspace, external) {
   assert.equal(await privateFile.count(), 0)
   await root.click()
   await page.locator('[data-files-root="'+workspace+'"]:visible').first().waitFor()
-  console.log('通过外部目录、工作区、搜索联动、隐藏目录定位、右键、子文件及越界链接检查。')
+  console.log('通过跨项目导航、三级标题路径跳转、系统打开、搜索联动、隐藏项、访问失败及越界链接检查。')
 }
 
 export async function checkPreview(page) {

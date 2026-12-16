@@ -1,0 +1,111 @@
+[data-folder-host],
+[data-folder-host="page"] :has(> [data-folder-nav]) {
+  display: contents;
+}
+
+[data-folder-host] [data-path-label][role="button"] {
+  cursor: pointer;
+}
+
+[data-folder-host="page"] [data-files-page] {
+  container-type: inline-size;
+}
+
+[data-folder-host="page"] [data-files-page] > :has(> [data-files-path]) {
+  padding-inline: 8px;
+  gap: 2px;
+}
+
+[data-folder-host="page"] [data-path-label][data-files-path] {
+  margin-inline: 4px;
+}
+
+[data-folder-nav] {
+  display: flex;
+  order: -1;
+}
+
+[data-folder-nav] button:disabled {
+  cursor: default;
+  opacity: .4;
+}
+
+/* 窄面板先将路径独占一行，保留完整的原生操作区。 */
+@container (max-width: 480px) {
+  [data-folder-host="page"] [data-files-page] > :has(> [data-files-path]) {
+    height: auto;
+    flex-wrap: wrap;
+    padding-block: 4px;
+  }
+
+  [data-folder-host="page"] [data-path-label][data-files-path] {
+    flex-basis: 100%;
+    order: -2;
+    padding: 3px;
+  }
+
+  [data-folder-nav] {
+    margin-inline-end: auto;
+  }
+}
+
+[data-folder-popup] {
+  position: fixed;
+  inset: auto;
+  width: max-content;
+  max-width: min(640px, 100vw - 16px);
+  max-height: 45vh;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 4px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  background: var(--dsw-alias-bg-base);
+  border: .5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-md);
+  box-shadow: var(--dsw-elevation-prominent);
+}
+
+[data-folder-popup] nav, [data-folder-popup] form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+[data-folder-popup] nav button {
+  padding: 5px 6px;
+  color: inherit;
+  font: inherit;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  background: none;
+  border: none;
+  border-radius: var(--dsw-radius-sm);
+}
+
+[data-folder-popup] nav button:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+[data-folder-popup] nav button + button::before {
+  margin-right: 8px;
+  color: var(--dsw-alias-label-tertiary);
+  content: '›';
+}
+
+[data-folder-popup] input {
+  box-sizing: border-box;
+  width: min(440px, 100vw - 68px);
+  padding: 5px 8px;
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  border: 1px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-sm);
+}
+
+@media (hover: hover) {
+  [data-files-entry] > div:not(:hover, :focus-within) [data-folder-action="enter"] {
+    opacity: 0;
+  }
+}

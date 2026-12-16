@@ -1,0 +1,66 @@
+import { useSyncExternalStore } from 'react'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { createFilesStore, childPath } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/store.ts'
+import { canOpenOf, filesFace } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/face.ts'
+import { defaultSearchPreferences } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/search-rules.ts'
+import { shareVisibility } from './hidden-files.jsx'
+import { endpoint } from './preferences.js'
+
+// 外部目录只在打开和手动刷新时读取，不在 Host 上建立常驻监听。
+async function* initialListing() { yield 'ready' }
+
+function useSource(source) {
+  return useSyncExternalStore(source.subscribe, source.getSnapshot)
+}
+
+/** 给当前目录单独绑定 DSH 的列表、搜索和取消逻辑。浏览根只存在于这一页。 */
+export function folderView(ctx, sessionId, root, visibility, t) {
+  const store = createFilesStore().create(sessionId)
+  const preferences = createSnapshotStore(defaultSearchPreferences())
+  shareVisibility(preferences, visibility)
+  const links = new Set()
+  async function read(path, signal, search) {
+    const response = await fetch(endpoint.slice(1), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
+      body: JSON.stringify({ root, path, search }),
+    }).catch(() => null)
+    const value = response?.ok ? await response.json().catch(() => null) : null
+    if (!value) return { ok: false, error: {
+      code: response?.status === 404 ? 'workspace-file/not-found' : 'denied',
+      message: t(response?.status === 503 ? 'searchFailed' : 'denied'),
+    } }
+    if (!search && !signal.aborted) {
+      for (const entry of value.entries) {
+        const key = childPath(path, entry.name)
+        if (entry.directoryLink) links.add(key)
+        else links.delete(key)
+      }
+    }
+    return { ok: true, value }
+  }
+
+  const face = filesFace(
+    (_, path, signal) => read(path, signal),
+    initialListing, canOpenOf(ctx.sidebarRightTabs),
+    (id, tabId) => ctx.sidebarRight.tabDomain.occurrence(id, { id: tabId }).navigation,
+    (_, search, signal) => read(root, signal, search),
+    {
+      source: () => preferences,
+      update: (_, { showHidden, ...patch }) => {
+        if (showHidden !== undefined) visibility.set(showHidden)
+        if (Object.keys(patch).length) preferences.set({ ...preferences.getSnapshot(), ...patch })
+      },
+    },
+  )(sessionId, store, () => () => {})
+
+  // 只向 FilesBody 和 FileNavigator 的目录选择器提供浏览位置，不修改会话快照。
+  const directory = { byId: { [sessionId]: { cwd: root } }, projectionsBySession: {} }
+  return {
+    ...face, links, lifetime: new AbortController(), actions: store.actions,
+    useSessions: select => select(directory),
+    useStore: select => select(useSource(store)),
+    useRowWidth: id => useSource(face.keyedHooks.rowWidth(id)),
+    useSearchPreferences: () => useSource(preferences),
+    useCanOpen: select => select(useSource(face.hooks.canOpen)),
+  }
+}

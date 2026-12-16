@@ -92,3 +92,36 @@ export function formatPathText(text, project, home, options) {
     return `${prefix}${formatPathLabel(path, project, home, options)}${bare.slice(path.length)}`
   })
 }
+
+/** 从真实路径生成可点击的各级目录，盘符根或共享根不可继续向上拆分。 */
+export function folderSteps(value) {
+  const absolute = absolutePath(value)
+  if (!absolute) return []
+  const { path, windows } = absolute
+  const share = networkShare.exec(path)
+  const root = share ? share[0].replace(/\/$/, '') : windows ? path.slice(0, 3) : '/'
+  const steps = [{ name: root, path: root }]
+  for (const name of path.slice(root.length).split('/')) {
+    if (!name || name === '.') continue
+    if (name === '..') {
+      if (steps.length > 1) steps.pop()
+    } else {
+      steps.push({ name, path: resolveWorkspacePath(steps.at(-1).path, name) })
+    }
+  }
+  return steps
+}
+
+/** 只解析用户在地址栏提交的文本。真实文件名来自树节点，不应被去空格或当作缩写。 */
+export function folderInput(text, current, home) {
+  let path = text.trim().replace(/^"(.+)"$/, '$1')
+  if (!path) return
+  if (/^~(?:[/\\]|$)/.test(path)) {
+    if (!home) return
+    path = path.length === 1 ? home : resolveWorkspacePath(home, path.slice(2))
+  }
+  if (drive.test(path) && current.startsWith('/') && !current.startsWith('//')) {
+    path = `/mnt/${path[0].toLowerCase()}/${path.slice(3).replaceAll('\\', '/')}`
+  }
+  return folderSteps(resolveWorkspacePath(current, path)).at(-1)?.path
+}

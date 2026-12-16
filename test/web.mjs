@@ -183,6 +183,9 @@ try {
   })
   const origin = new URL(url).origin
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+  // 让无桌面的测试机也能验证原生目录菜单，所有启动请求都在浏览器内截获。
+  await page.route('**/open-in-app/apps', route => route.fulfill({ json: { apps: ['explorer', 'vscode'] } }))
+  await page.route('**/open-in-app/open', route => route.fulfill({ json: { ok: true } }))
   await page.goto(url)
   const welcome = page.getByRole('button', { name: 'Continue', exact: true })
   await welcome.click()

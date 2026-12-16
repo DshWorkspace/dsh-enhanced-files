@@ -10,7 +10,7 @@ export function directoryRoute(ctx) {
     path: endpoint, methods: ['POST'], requestBody: 'buffered',
     async fetch(request) {
       if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') return new Response(null, { status: 415 })
-      const { root, path } = await request.json().catch(() => null) ?? {}
+      const { root, path, search } = await request.json().catch(() => null) ?? {}
       if (![root, path].every(value => typeof value === 'string' && isAbsolute(value))) return new Response(null, { status: 400 })
       const { signal } = request
       const { fs } = ctx
@@ -18,15 +18,29 @@ export function directoryRoute(ctx) {
         const base = await fs.resolve(root, { signal })
         const target = root === path ? base : await fs.resolve(path, { signal })
         if (!fs.contains(base, target)) return new Response(null, { status: 403 })
+        if (search !== undefined) {
+          // 仅在本次所有者请求中指定搜索根。复用 Host 的取消、忽略规则和搜索预算，
+          // 不注册工作区，也不改动通过会话 ID 解析工作区的 Remote 接口。
+          if (typeof search?.query !== 'string' || !search.query.trim() ||
+              !Array.isArray(search.excludedPaths) || !search.excludedPaths.every(item => typeof item === 'string') ||
+              typeof search.includeHidden !== 'boolean' || typeof search.respectGitignore !== 'boolean') {
+            return new Response(null, { status: 400 })
+          }
+          const result = await ctx.workspaceFiles.search({ workspaceRoot: fs.processPath(target) }, search, signal)
+          return Response.json(result, { headers })
+        }
         const level = await fs.listDir(target, signal)
         const limit = ctx.workspaceFiles.config.maxEntries
-        const entries = level.slice(0, limit).map(child => ({
-          name: child.name, type: fs.contains(base, child.target) ? child.type : 'other',
-        }))
+        const entries = level.slice(0, limit).map(child => {
+          if (fs.contains(base, child.target)) return { name: child.name, type: child.type }
+          // 跨根目录链接仅提供主动进入操作，不能随树展开自动读取目标。
+          return { name: child.name, type: 'other', directoryLink: child.type === 'directory' }
+        })
         return Response.json({ entries, truncated: level.length > limit }, { headers })
       } catch (error) {
         signal.throwIfAborted()
-        const status = error.code === 'ENOENT' || error.code === 'FS_NOT_FOUND' ? 404 : 403
+        const status = error.code === 'ENOENT' || error.code === 'FS_NOT_FOUND' ? 404
+          : error.code === 'workspace-file/search-failed' ? 503 : 403
         return new Response(null, { status })
       }
     },
