@@ -1,10 +1,11 @@
 {
-  "name": "dsh-simplify-path",
+  "name": "dsh-enhanced-files",
   "version": "0.1.1",
-  "description": "统一简化 DeepSeek Harness Web 的文件路径显示",
+  "description": "增强 DeepSeek Harness Web 目录浏览、文件打开方式、路径显示与 HTML 图片预览",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": ">=0.3.0-rc.2 <0.4.0"
   },
   "exports": {
     ".": "./src/host.js",
@@ -20,7 +21,8 @@
     "src/preferences.js",
     "cordis.patch.yml",
     "locale/",
-    "manual/"
+    "manual/",
+    "src/directories.js"
   ],
   "keywords": [
     "dsh-plugin",
@@ -35,7 +37,9 @@
       "platform": "web",
       "external": [
         "react",
-        "@deepseek-ai/dsh-client-ui-primitives"
+        "@deepseek-ai/dsh-client-ui-primitives",
+        "react/jsx-runtime",
+        "@deepseek-ai/dsh-client-store"
       ]
     }
   },
@@ -50,9 +54,15 @@
     "@deepseek-ai/schemastery": "~3.20.0-alpha.1"
   },
   "devDependencies": {
-    "@deepseek-ai/dsh-api-session-controller": "~0.2.3-alpha.2",
-    "@deepseek-ai/dsh-util-workspace-path": "~0.2.3-alpha.2",
+    "@deepseek-ai/dsh-api-session-controller": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-context-menu": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-open-in-app": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-sidebar-documentpreview": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-sidebar-files": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-theme": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-util-workspace-path": "0.3.0-rc.2",
     "esbuild": "0.27.0",
+    "parse5": "7.3.0",
     "playwright-core": "1.64.1",
     "ws": "8.23.0"
   }

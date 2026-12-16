@@ -1,15 +1,14 @@
-import { readFile, writeFile } from 'node:fs/promises'
-import { createRequire } from 'node:module'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import pkg from '../package.json' with { type: 'json' }
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const require = createRequire(import.meta.url)
 
 // 与 DSH 自带的客户端插件一样，发布可由 ModuleLoader 实例化的工厂。
-await build({
+const client = await build({
+  write: false, jsx: 'automatic',
   absWorkingDir: root,
   entryPoints: ['src/client.js'],
   outfile: 'dist/client.js',
@@ -18,12 +17,20 @@ await build({
   format: 'cjs',
   external: pkg.dsh.client.external,
   banner: { js: `window.__ModuleLoader__.load({ id: ${JSON.stringify(pkg.name)}, factory: (require) => { const module = { exports: {} };` },
-  footer: { js: 'return module.exports; } });' },
+  footer: { js: 'return module.exports; }' },
 })
 
-const bundled = ['@deepseek-ai/dsh-api-session-controller', '@deepseek-ai/dsh-util-workspace-path']
+// 仅打包所引用的 DSH 原生 CSS Modules，由宿主随插件生命周期装卸。
+const entry = client.outputFiles.find(file => file.path.endsWith('.js'))
+const css = client.outputFiles.find(file => file.path.endsWith('.css'))
+const meta = css ? `, meta: () => ({ stylesheets: { 'client.css': { text: () => ${JSON.stringify(css.text)} } } })` : ''
+await mkdir(dirname(entry.path), { recursive: true })
+await writeFile(entry.path, entry.text.trimEnd() + meta + ' });\n')
+
+const bundled = Object.keys(pkg.devDependencies).filter(name => name.startsWith('@deepseek-ai/'))
+bundled.push('parse5', 'entities')
 const notices = await Promise.all(bundled.map(async name => {
-  const directory = dirname(require.resolve(`${name}/package.json`))
+  const directory = join(root, 'node_modules', name)
   return `${name}\n\n${await readFile(join(directory, 'LICENSE'), 'utf8')}`
 }))
 await writeFile(join(root, 'dist', 'THIRD-PARTY-LICENSES.txt'), notices.join('\n'))

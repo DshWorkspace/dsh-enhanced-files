@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict'
+import { mkdir, rename, symlink, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+
+/** 用两个完全独立的目录模拟 WSL 项目与交付镜像。 */
+export async function prepareFiles(workspace, external) {
+  await mkdir(join(external, 'manual'), { recursive: true })
+  await writeFile(join(external, 'manual', 'intro.txt'), 'External directory sample')
+  await symlink(workspace, join(external, 'escape'))
+  await mkdir(join(workspace, '.hidden', 'docs'), { recursive: true })
+  await writeFile(join(workspace, '.hidden', 'docs', 'inside.txt'), 'inside file')
+  await writeFile(join(workspace, 'test.zip'), new Uint8Array([80, 75, 3, 4, 0, 81]))
+  await writeFile(join(workspace, 'icon file.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="10"><circle r="5"/></svg>')
+  await writeFile(join(workspace, 'invalid.svg'), 'ordinary text')
+  await writeFile(join(workspace, 'nested', 'preview.html'), [
+    '<!doctype html><title>Test</title><body><p>HTML content</p>',
+    '<img src="../icon%20file.svg?v=2"><img src="../icon file.svg">',
+    '<img src="../missing.png"><img src="../invalid.svg"><img src="/absolute.png">',
+    '<script>document.body.dataset.running="yes"</script></body>',
+  ].join(''))
+}
+
+export function fileLinks(workspace, external) {
+  return [
+    '[External folder](' + external + ')',
+    '[Local folder](' + workspace + '/.hidden/docs)',
+    '[Workspace root](' + workspace + ')',
+    '[Preview HTML](' + workspace + '/nested/preview.html)',
+    '[Portable archive](' + workspace + '/test.zip)',
+  ].join('\n\n')
+}
+
+export async function checkDirectories(page, workspace, external) {
+  const chat = page.locator('[data-chat-flow]:visible')
+  const target = chat.getByText('External folder', { exact: true }).first()
+  const row = path => page.locator('[data-files-path="' + path + '"]:visible').first()
+  await target.click({ button: 'right' })
+  const menu = page.getByRole('menu')
+  const sidebar = menu.getByText('Open in sidebar', { exact: true })
+  await sidebar.waitFor()
+  assert.equal(await sidebar.isEnabled(), true)
+  await menu.getByText('Open folder', { exact: true }).waitFor()
+  assert.equal(await menu.getByText('Download', { exact: true }).count(), 0)
+  await sidebar.click()
+  const manual = row(join(external, 'manual'))
+  await manual.waitFor()
+  const endpoint = new URL('/api/dsh-enhanced-files', page.url()).href
+  const data = { root: external, path: join(external, 'escape') }
+  assert.equal((await page.request.post(endpoint, { data })).status(), 403)
+  const guest = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
+  assert.ok([401, 403].includes(guest.status), '匿名目录请求应被拒绝，实际 ' + guest.status)
+  assert.equal(await row(join(external, 'escape')).getAttribute('data-files-entry'), 'other')
+  const child = manual.getByText('manual', { exact: true })
+  await child.click()
+  const intro = row(join(external, 'manual/intro.txt'))
+  await intro.waitFor()
+  const moved = join(external, 'updated')
+  const refresh = page.locator('[data-files-page]:visible').getByRole('button', { name: 'Reload', exact: true })
+  await rename(join(external, 'manual'), moved)
+  await refresh.click()
+  await row(moved).waitFor()
+  assert.equal(await intro.count(), 0)
+  assert.equal(await manual.count(), 0)
+  await rename(moved, join(external, 'manual'))
+  await refresh.click()
+  await child.click()
+  await row(join(external, 'manual/intro.txt')).getByText('intro.txt', { exact: true }).click()
+  await page.getByText('External directory sample', { exact: true }).first().waitFor()
+  await target.click()
+  await manual.waitFor()
+  // 验证系统操作交给 Host 的目标。测试不应在开发者桌面上真正打开窗口。
+  const launches = []
+  const opened = route => {
+    const { rpcId, payload } = route.request().postDataJSON()
+    launches.push(payload.args.request)
+    return route.fulfill({ json: { type: 'server-response', rpcId, result: { ok: true, value: { opened: true } } } })
+  }
+  const rpc = '**/api/desktopFiles/open'
+  await page.route(rpc, opened)
+  for (const text of ['Open folder', 'Show in folder']) {
+    await child.click({ button: 'right' })
+    const option = menu.getByText(text, { exact: true })
+    await option.waitFor()
+    if (!await option.isEnabled()) {
+      await page.keyboard.press('Escape')
+      continue
+    }
+    await Promise.all([page.waitForRequest(rpc), option.click()])
+    await menu.waitFor({ state: 'hidden' })
+  }
+  await page.unroute(rpc, opened)
+  if (launches.length) assert.deepEqual(launches, [
+    { path: join(external, 'manual') },
+    { path: join(external, 'manual'), action: 'reveal' },
+  ])
+  await chat.getByText('Local folder', { exact: true }).first().click()
+  await row(join(workspace, '.hidden/docs/inside.txt')).waitFor()
+  await chat.getByText('Workspace root', { exact: true }).first().click()
+  await page.locator('[data-files-root="'+workspace+'"]:visible').first().waitFor()
+  console.log('通过工作区根目录、隐藏目录、外部目录右键、子文件及越界链接检查。')
+}
+
+export async function checkPreview(page) {
+  const chat = page.locator('[data-chat-flow]:visible')
+  await chat.getByText('Preview HTML', { exact: true }).first().click()
+  const preview = page.locator('iframe[data-html-preview]:visible').first()
+  await preview.waitFor()
+  const frame = preview.contentFrame()
+  await frame.getByText('HTML content').waitFor()
+  const images = frame.locator('img')
+  await images.first().evaluate(el => el.decode())
+  assert.deepEqual(await images.evaluateAll(nodes => nodes.map(node => node.naturalWidth)), [32, 32, 0, 0, 0])
+  const sandbox = await preview.getAttribute('sandbox')
+  assert.equal(sandbox, process.env.STATIC_HTML ? '' : 'allow-scripts')
+  assert.equal(await frame.locator('body').getAttribute('data-running'), sandbox === '' ? null : 'yes')
+  console.log('通过 HTML 相对路径图片和沙箱检查，模式', sandbox || 'static')
+}
+
+export async function checkApplications(page) {
+  const link = page.getByText('Portable archive', { exact: true }).first()
+  const calls = []
+  const route = '**/api/desktopFiles/applications'
+  const held = Promise.withResolvers()
+  const query = async request => {
+    const { rpcId, payload } = request.request().postDataJSON()
+    const path = payload.args.request.path
+    if (!path.endsWith('/test.zip')) return request.fallback()
+    calls.push(path)
+    // 直到原生菜单和预览按钮都能操作后才返回，避免用机器速度决定是否通过。
+    await held.promise
+    return request.fulfill({ json: { type: 'server-response', rpcId, result: { ok: true, value: [
+      { id: 'fixture.application', name: 'Archive Viewer', default: true, icon: null },
+    ] } } })
+  }
+  await page.route(route, query)
+  await link.click({ button: 'right' })
+  const menu = page.getByRole('menu')
+  const fallback = menu.getByText('Open in default application', { exact: true })
+  await fallback.waitFor()
+  if (!await fallback.isEnabled()) {
+    assert.equal(calls.length, 0)
+    await page.keyboard.press('Escape')
+    await page.unroute(route, query)
+    console.log('无桌面能力，默认打开不可用。')
+    return
+  }
+  await page.keyboard.press('Escape')
+  await link.click()
+  await page.locator('[data-textpreview-path]:visible').filter({ hasText: 'test.zip' }).waitFor()
+  const more = page.locator('[data-open-path-more]:visible').first()
+  await more.click()
+  await menu.getByText('Show file location', { exact: true }).waitFor()
+  held.resolve()
+  await menu.getByText(/Archive Viewer/).first().waitFor()
+  await page.keyboard.press('Escape')
+  await link.click({ button: 'right' })
+  await menu.getByText(/Archive Viewer/).first().waitFor()
+  await page.keyboard.press('Escape')
+  assert.equal(calls.length, 1)
+  await page.unroute(route, query)
+  console.log('通过右键、预览及打开方式下拉共享一次系统查询。')
+}

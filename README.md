@@ -1,15 +1,13 @@
-# dsh-simplify-path
+# Enhanced Files · 文件增强
 
-简化 DeepSeek Harness Web 中的文件路径。规则按以下顺序匹配。
+为 DeepSeek Harness Web 增强文件和目录链接。已在 DSH `0.3.0-rc.2` 的原生、Codex 和聚合页面验证。
 
-1. 项目内文件显示为 `./src/app.ts`。
-2. 主目录下的路径显示为 `~/Projects/my-app`。
-3. WSL 盘符路径默认显示为 `C:/Projects/my-app`。
+- 点击工作区内的目录，在「文件」中展开定位。工作区外的目录在独立标签页只读浏览，不改变会话的工作目录。
+- 右键目录可以进入文件夹、在上级目录定位、复制路径，或在侧边栏打开。
+- 文件右键菜单和预览共用系统应用列表。首次查询在后台进行，结果缓存 5 分钟。
+- 静态和交互式 HTML 预览支持相对路径图片。
+- 默认简化项目、主目录和 WSL 盘符路径，可在插件详情关闭。
 
-支持聊天、工具卡片、Workspace、Files、文件变更和 Worktree，也支持 `dsh-codex` 的历史变更卡片与工作树选择器。
+已安装 `dsh-simplify-path` 时，建议停用旧插件并刷新页面，让 Enhanced Files 接管路径显示。
 
-已在 DSH Web `0.2.3-alpha.2` 验证。
-
-[安装、设置与使用](manual/安装指南.md)
-
-Nightly 包可在 GitHub Actions 的运行记录中下载。
+[安装与使用](manual/安装指南.md)

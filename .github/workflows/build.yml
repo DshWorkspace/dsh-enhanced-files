@@ -36,7 +36,7 @@ jobs:
       - run: npm run package:plugin
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ github.ref_type == 'tag' && 'dsh-simplify-path' || 'dsh-simplify-path-nightly' }}
+          name: ${{ github.ref_type == 'tag' && 'dsh-enhanced-files' || 'dsh-enhanced-files-nightly' }}
           path: artifacts/*.tgz
           if-no-files-found: error
 
@@ -55,9 +55,9 @@ jobs:
           package-manager-cache: false
       - uses: actions/download-artifact@v8
         with:
-          name: dsh-simplify-path
+          name: dsh-enhanced-files
           path: artifacts
-      - run: npm publish "./artifacts/dsh-simplify-path-${RELEASE_VERSION}.tgz" --access public --provenance=false
+      - run: npm publish "./artifacts/dsh-enhanced-files-${RELEASE_VERSION}.tgz" --access public --provenance=false
         env:
           RELEASE_VERSION: ${{ needs.build.outputs.release-version }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
@@ -71,11 +71,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: dsh-simplify-path
+          name: dsh-enhanced-files
           path: artifacts
       - run: |
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
-            "artifacts/dsh-simplify-path-${RELEASE_VERSION}.tgz"
+            "artifacts/dsh-enhanced-files-${RELEASE_VERSION}.tgz"
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ needs.build.outputs.release-version }}

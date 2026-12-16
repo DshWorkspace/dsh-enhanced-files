@@ -2,16 +2,18 @@ import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client
 import { resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import { observePathLabels } from './labels.js'
 import { formatPath } from './path.js'
-import { defaults } from './preferences.js'
+import { defaults, name } from './preferences.js'
 import { Preferences, dictionaries } from './settings.js'
+import { installApplications } from './applications.jsx'
+import { installFolders } from './folders.jsx'
+import { installHtmlImages } from './html-images.jsx'
 
-const name = 'dsh-simplify-path'
 const fields = Object.keys(defaults)
 
 export const inject = ['sessions', 'workspaces', 'slots', 'remote', 'locale']
 
 /** 接入宿主会话上下文。显示和复制共享路径规则，各自读取所属的会话。 */
-export function apply(ctx, config) {
+function installPathLabels(ctx, config) {
   const getOptions = () => Object.fromEntries(fields.map(field => [field, config?.[field]?.get() ?? defaults[field]]))
   const getHome = () => ctx.remote.$host?.home
   const directoryOf = id => id === undefined ? undefined : sessionDirectory(ctx.sessions, id)
@@ -19,18 +21,25 @@ export function apply(ctx, config) {
     : ctx.workspaces.list.getSnapshot().items.find(workspace => workspace.sessionIds.includes(id))?.path
       ?? ctx.sessions.list.getSnapshot().byId[id]?.cwd
 
-  ctx.effect(() => ctx.locale.register(name, dictionaries), 'simplify-path: locale')
   ctx.effect(() => {
-    const labels = observePathLabels(document, projectOf, directoryOf, getHome, getOptions)
+    let labels
+    function refresh() {
+      if (!getOptions().simplifyPaths) {
+        labels?.dispose()
+        labels = undefined
+      } else if (labels) labels.refresh()
+      else labels = observePathLabels(document, projectOf, directoryOf, getHome, getOptions)
+    }
+    refresh()
     const subscriptions = [
-      ctx.sessions.list.subscribe(labels.refresh),
-      ctx.workspaces.list.subscribe(labels.refresh),
-      ctx.on('connection/reset', labels.refresh),
-      ...fields.map(field => config?.[field]?.subscribe(labels.refresh)),
+      ctx.sessions.list.subscribe(refresh),
+      ctx.workspaces.list.subscribe(refresh),
+      ctx.on('connection/reset', refresh),
+      ...fields.map(field => config?.[field]?.subscribe(refresh)),
     ]
     return () => {
       for (const dispose of subscriptions) dispose?.()
-      labels.dispose()
+      labels?.dispose()
     }
   }, 'simplify-path: display')
 
@@ -42,7 +51,8 @@ export function apply(ctx, config) {
         target,
         order: 110,
         resolve({ sessionId, path }) {
-          if (!getOptions().copySimplifiedPath) return []
+          const { simplifyPaths, copySimplifiedPath } = getOptions()
+          if (!simplifyPaths || !copySimplifiedPath) return []
           return [{
             id: 'copySimplifiedPath', label: t('copy'), failureLabel: t('copyFailed'),
             async run() {
@@ -53,17 +63,26 @@ export function apply(ctx, config) {
             },
           }]
         },
-        observe: () => config?.copySimplifiedPath ? [config.copySimplifiedPath] : [],
+        observe: () => [config.simplifyPaths, config.copySimplifiedPath],
       }), 'simplify-path: path clipboard menu')
     }
   })
+}
 
+/** 旧插件仍在启动图中时保留其显示和复制行为，避免两个观察者反复改写同一文本。 */
+export function apply(ctx, config) {
+  ctx.effect(() => ctx.locale.register(name, dictionaries))
+  const legacy = window.__DSH_BOOT__?.entries?.some(entry => entry.id === 'dsh-simplify-path')
+  if (!legacy) installPathLabels(ctx, config)
+  installFolders(ctx)
+  installApplications(ctx)
+  installHtmlImages(ctx)
   ctx.inject(['configForms'], child => {
     const form = child.configForms.get(name)
     child.slots.inject('plugins.bundle.config', () => child.slots.register({
       name: 'plugins.bundle.config', key: name, locale: name,
       inject: () => ({
-        hooks: { preferences: form },
+        legacy, hooks: { preferences: form },
         setPreference: (field, value) => form.set(field, value),
       }),
     }, Preferences))

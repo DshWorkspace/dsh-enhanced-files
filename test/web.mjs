@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
-import { homedir } from 'node:os'
 import { delimiter, dirname, join, relative, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout } from 'node:timers/promises'
@@ -12,17 +11,19 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { chromium } from 'playwright-core'
 import pkg from '../package.json' with { type: 'json' }
+import { prepareFiles, fileLinks, checkDirectories, checkPreview, checkApplications } from './files-web.mjs'
 import { startCodexFixture, verifyCodexTurnChanges } from './codex-fixture.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const runtime = join(root, '.runtime')
 const command = promisify(execFile)
-const dsh = process.env.DSH_SIMPLIFY_PATH_DSH_BIN ?? 'dsh'
-const chromiumPath = process.env.DSH_SIMPLIFY_PATH_CHROMIUM
-const codexPack = process.env.DSH_SIMPLIFY_PATH_CODEX_PACK
+const dsh = process.env.DSH_BIN ?? 'dsh'
+const chromiumPath = process.env.CHROMIUM_BIN
+const codexPack = process.env.CODEX_PACK
 const pack = resolve(process.argv[2] ?? join(root, 'artifacts', `${pkg.name}-${pkg.version}.tgz`))
 await mkdir(runtime, { recursive: true })
 const home = await mkdtemp(join(runtime, 'web-'))
+const external = join(home, 'outside.dir')
 const alpha = join(home, 'alpha')
 const beta = join(home, 'beta')
 const betaWorkspace = join(beta, 'nested')
@@ -78,6 +79,7 @@ async function startModel() {
       `Bare path ${plainWslPath}.`,
       `Read [the fixture](${textFile}).`,
       `\`\`\`text\n${wslPath}\n\`\`\``,
+      fileLinks(alpha, external),
       'Fixture response complete.',
     ].join('\n\n')
     const blocks = toolTurn ? [changedFile, secondChangedFile].map((file, index) => ({
@@ -129,35 +131,51 @@ let browser
 let page
 try {
   await seedWorkspaces()
+  await prepareFiles(alpha, external)
   await mkdir(join(home, 'tmp'))
-  process.env.TMPDIR = join(home, 'tmp')
+  process.env.TMPDIR = runtime
   model = await startModel()
-  if (codexPack) codex = await startCodexFixture(home, alpha)
+  if (codexPack) codex = await startCodexFixture(home, alpha, fileLinks(alpha, external))
   const environment = {
     ...process.env,
     PATH: `${dirname(dsh)}${delimiter}${process.env.PATH}`,
-    DSH_HOME: home,
+    DSH_HOME: home, HOME: home, CODEX_HOME: join(home, 'codex'), XDG_DATA_HOME: join(home, '.local'),
     TMPDIR: join(home, 'tmp'),
     npm_config_cache: join(runtime, 'npm-cache'),
-    DEEPSEEK_API_KEY: 'simplify-path-fixture',
+    DEEPSEEK_API_KEY: 'enhanced-files-fixture',
     DEEPSEEK_BASE_URL: `http://127.0.0.1:${model.address().port}`,
     ...(codex && { DSH_CODEX_SOCKET: codex.socketPath }),
   }
   const packages = codex ? [pack, resolve(codexPack)] : [pack]
+  if (process.env.LEGACY_PACK) packages.push(resolve(process.env.LEGACY_PACK))
   const installed = await command(dsh, ['plugin', '--profile', 'web', 'add', ...packages, '--store-dir', join(runtime, 'pnpm-store')], {
     cwd: root, env: environment, timeout: 180_000,
   })
   logs.push(installed.stdout, installed.stderr)
+  if (process.env.STATIC_HTML) {
+    const patch = join(home, 'profiles/web/cordis.patch.yml')
+    await writeFile(patch, '\n- id: ui-settings\n  config:\n    enabled: false\n')
+  }
   const running = startWeb(environment)
   host = running.host
   const url = await running.url
 
-  browser = await chromium.launch({ executablePath: chromiumPath, headless: true, env: { ...process.env, TMPDIR: join(home, 'tmp') } })
+  browser = await chromium.launch({ executablePath: chromiumPath, headless: true, env: { ...process.env, TMPDIR: runtime } })
   const context = await browser.newContext({ viewport: { width: 1440, height: 950 }, locale: 'en-US', permissions: ['clipboard-read', 'clipboard-write'] })
   page = await context.newPage()
   page.setDefaultTimeout(14_000)
   const pageErrors = []
   page.on('pageerror', error => pageErrors.push(error.message))
+  if (process.env.DEBUG_WEB) page.on('pageerror', e => console.error(e.stack))
+  if (process.env.DEBUG_WEB) {
+    page.on('response', async response => {
+      const url = new URL(response.url())
+      if (/workspaceFiles|desktopFiles|enhanced-files|present.host/.test(url.pathname)) {
+        const sample = url.pathname.endsWith('/applications') ? response.request().postData()?.slice(0,260) : ''
+        console.error(url.pathname, response.status(), sample)
+      }
+    })
+  }
   page.on('console', message => {
     if (message.type() === 'error' || message.type() === 'warning') logs.push(message.text())
   })
@@ -166,17 +184,26 @@ try {
   await page.goto(url)
   const welcome = page.getByRole('button', { name: 'Continue', exact: true })
   await welcome.click()
+  await page.locator('[data-row-key^="workspace:"]').first().waitFor()
   if (codex) {
     const native = new URL(page.url())
     native.searchParams.set('mode', 'dsh')
     const codexUrl = new URL(native)
     codexUrl.searchParams.set('mode', 'codex')
     await page.goto(codexUrl.href)
-    await verifyCodexTurnChanges(page, codex.literalCode)
+    await verifyCodexTurnChanges(page, codex.literalCode, () => checkDirectories(page, alpha, external))
+    const aggregate = new URL(native)
+    aggregate.searchParams.set('mode', 'aggregate')
+    // 通过聚合入口自己的当前会话恢复逻辑打开同一条历史。新 Profile 默认会自动建立原生草稿。
+    await page.evaluate(() => localStorage.setItem('dsh.aggregate.sessions.current', JSON.stringify({ sessionId: 'codex:codex-path-fixture' })))
+    await page.goto(aggregate.href)
+    await checkDirectories(page, alpha, external)
     await page.goto(native.href)
     console.log('通过 dsh-codex 的历史文件变更列表、差异标题、展开更多文件和工作树选择器。')
   }
   const tree = page.getByRole('tree')
+  // 初始草稿插入列表后其他工作区会下移，等待它占位再悬停。
+  await tree.locator('[data-row-key^="session:"]').first().waitFor()
   const alphaRow = tree.getByText('Alpha', { exact: true })
   await tree.getByText('Windows paths', { exact: true }).hover()
   await page.getByText('C:/Fixture Drive', { exact: true }).waitFor()
@@ -185,169 +212,198 @@ try {
   const chat = page.locator('[data-chat-flow]:visible')
   const draft = page.locator('[data-slot="main"] [contenteditable="true"]:visible')
   const send = page.getByRole('button', { name: 'Send message', exact: true })
-  await draft.fill('Show the path fixtures')
+  await draft.click()
+  await draft.pressSequentially('Show the path fixtures')
   await send.click()
   await chat.getByText('Fixture response complete.', { exact: true }).waitFor()
-  await chat.getByText('C:/Fixture Drive/report.txt', { exact: true }).waitFor()
-  await chat.getByText('Bare path D:/report.txt.', { exact: true }).waitFor()
-  await chat.locator('pre').getByText(wslPath, { exact: true }).waitFor()
-  await chat.getByText('the fixture', { exact: true }).waitFor()
-  const workspaceLocation = `~/${relative(homedir(), alpha)}`
-  await page.getByRole('button', { name: 'Open right sidebar', exact: true }).click()
-  await page.getByRole('button', { name: /Workspace files/ }).click()
-  const filesRoot = page.locator(`[data-files-page] [data-path-label][title="${workspaceLocation}"]:visible`)
-  await filesRoot.waitFor()
-  assert.equal(await filesRoot.textContent(), workspaceLocation)
-  await filesRoot.click({ button: 'right' })
-  await page.getByText('Copy simplified path', { exact: true }).click()
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), workspaceLocation)
-
-  const link = chat.getByRole('button', { name: './lines.txt:42', exact: true })
-  await link.click()
-  const filePath = page.locator('[data-textpreview-path][title="./lines.txt"]:visible')
-  await filePath.waitFor()
-  assert.equal(await filePath.textContent(), './lines.txt')
-  await page.locator('[data-textpreview-target="42"]').waitFor()
-  await link.click({ button: 'right' })
-  await page.getByText('Copy simplified path', { exact: true }).click()
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), './lines.txt')
-  await link.click({ button: 'right' })
-  await page.getByText('Copy file path', { exact: true }).click()
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), textFile)
-  const treeFile = page.locator('[data-files-body]:visible').getByText('changes.txt', { exact: true })
-  if ((await treeFile.count()) === 0) await page.locator('[data-files-navigator-toggle]:visible').click()
-  await treeFile.first().waitFor()
-  console.log('通过 Workspace、聊天路径、行号跳转、Files 和两种复制方式。')
-
-  const plugins = page.getByRole('button', { name: 'Plugins', exact: true })
-  const openSettings = async () => {
-    await plugins.click()
-    await page.locator('[data-plugin-package="dsh-simplify-path"]').getByText('Simplify paths', { exact: true }).click()
-  }
-  await openSettings()
-  const convertWsl = page.getByRole('switch', { name: 'Convert WSL drive paths', exact: true })
-  const backslashes = page.getByRole('switch', { name: 'Use backslashes in Windows drive paths', exact: true })
-  const copySimplified = page.getByRole('switch', { name: 'Allow copying simplified paths', exact: true })
-  const nativeSwitch = page.getByRole('switch', { name: 'Enable Simplify paths', exact: true })
-  const switchAppearance = element => {
-    const { width, height, borderRadius, backgroundColor } = getComputedStyle(element)
-    return { width, height, borderRadius, backgroundColor }
-  }
-  assert.deepEqual(await convertWsl.evaluate(switchAppearance), await nativeSwitch.evaluate(switchAppearance))
-  assert.deepEqual(await copySimplified.evaluate(switchAppearance), await nativeSwitch.evaluate(switchAppearance))
-  const preferenceLayout = element => {
-    const row = element.closest('label')
-    const label = [...row.childNodes].find(node => node.textContent.trim())
-    const range = document.createRange()
-    range.selectNodeContents(label)
-    const text = range.getBoundingClientRect()
-    const control = element.getBoundingClientRect()
-    const { right } = element.closest('[data-plugin-config]').getBoundingClientRect()
-    return {
-      labelBeforeSwitch: text.right < control.left,
-      rightAligned: Math.abs(control.right - right) < 1,
-      verticallyCentered: Math.abs((text.top + text.bottom - control.top - control.bottom) / 2) <= 2,
-      fontSize: getComputedStyle(row).fontSize,
-    }
-  }
-  const expectedLayout = { labelBeforeSwitch: true, rightAligned: true, verticallyCentered: true, fontSize: '13px' }
-  for (const option of [convertWsl, backslashes, copySimplified]) {
-    assert.deepEqual(await option.evaluate(preferenceLayout), expectedLayout)
-  }
-  const desktopViewport = page.viewportSize()
-  await page.setViewportSize({ width: 420, height: desktopViewport.height })
-  for (const option of [convertWsl, backslashes, copySimplified]) {
-    assert.deepEqual(await option.evaluate(preferenceLayout), expectedLayout)
-  }
-  await page.setViewportSize(desktopViewport)
-  assert.equal(await convertWsl.isChecked(), true)
-  assert.equal(await backslashes.isChecked(), false)
-  assert.equal(await copySimplified.isChecked(), true)
-  await page.getByText('Use backslashes in Windows drive paths', { exact: true }).click()
-  await page.getByRole('switch', { name: 'Use backslashes in Windows drive paths', checked: true, exact: true }).waitFor()
-  await copySimplified.click()
-  await page.getByRole('switch', { name: 'Allow copying simplified paths', checked: false, exact: true }).waitFor()
-  const alphaSession = tree.locator('[data-row-key^="session:"]').first()
-  await alphaSession.click()
-  await chat.getByText('C:\\Fixture Drive\\report.txt', { exact: true }).waitFor()
-  await link.click({ button: 'right' })
-  await page.getByText('Copy file path', { exact: true }).waitFor()
-  assert.equal(await page.getByText('Copy simplified path', { exact: true }).count(), 0)
-  await page.keyboard.press('Escape')
-  await openSettings()
-  await convertWsl.click()
-  await page.getByRole('switch', { name: 'Convert WSL drive paths', checked: false, exact: true }).waitFor()
-  await alphaSession.click()
-  await chat.getByText('Bare path /mnt/d/report.txt.', { exact: true }).waitFor()
-  console.log('通过三个插件配置开关及实时更新。')
-
-  await draft.fill('Write a fixture change')
-  await send.click()
-  await chat.getByText('Fixture response complete.', { exact: true }).nth(1).waitFor()
-  const changes = page.locator('[data-changed-files]:visible')
-  await changes.waitFor()
-  await changes.getByText('Edited 2 files', { exact: true }).waitFor()
-  await changes.getByText('./changes.txt', { exact: true }).waitFor()
-  await changes.getByText('./nested/name with spaces.txt', { exact: true }).waitFor()
-  const reviewChanges = changes.getByRole('button', { name: /\.\/changes\.txt/ }).first()
-  await reviewChanges.hover()
-  await page.locator('[data-changes-preview-path]').getByText('./changes.txt', { exact: true }).waitFor()
-  await reviewChanges.click()
-  const review = page.locator('[data-changes-review]:visible')
-  await review.locator('[data-path-label][title="./changes.txt"]').waitFor()
-  await review.locator('[data-review-file]').click()
-  await page.getByRole('menu').getByText('./nested/name with spaces.txt', { exact: true }).click()
-  await review.locator('[data-path-label][title="./nested/name with spaces.txt"]').waitFor()
-  console.log('通过 File changes 卡片、悬浮预览及审阅面板。')
-
-  await plugins.click()
-  const forge = page.getByRole('switch', { name: 'Enable Change requests & worktrees', exact: true })
-  if ((await forge.getAttribute('aria-checked')) !== 'true') await forge.click()
-  await page.waitForFunction(() => [...document.querySelectorAll('[role="switch"]')]
-    .some(node => node.getAttribute('aria-label') === 'Enable Change requests & worktrees' && node.getAttribute('aria-checked') === 'true'))
-  await tree.getByText('Beta', { exact: true }).hover()
-  await page.getByRole('button', { name: 'New session in Beta', exact: true }).click()
-  await draft.fill('Show the path fixtures in the linked worktree')
-  await send.click()
-  await chat.getByRole('button', { name: `~/${relative(homedir(), textFile)}:42`, exact: true }).waitFor()
-  const panel = page.locator('[data-session-panel-toggle]:visible')
-  if ((await panel.getAttribute('aria-expanded')) !== 'true') await panel.click()
-  await page.locator('[data-session-panel]:visible').waitFor()
-  const checkout = page.locator('[data-forge-checkout]:not([data-failed]):visible')
-  await page.locator('[data-session-panel-project]:visible').getByText('nested', { exact: true }).hover()
-  await page.getByRole('tooltip').filter({ hasText: `~/${relative(homedir(), betaWorkspace)}` }).waitFor()
-  await checkout.getByText('beta', { exact: true }).hover()
-  await page.getByRole('tooltip').getByText(`Worktree: ~/${relative(homedir(), beta)}`, { exact: true }).waitFor()
-  await page.locator('[data-forge-local]:visible button[data-row-part="body"]').click()
-  const forgeFile = page.locator('[data-forge-diff-file="nested/linked.txt"] [data-forge-file-label]')
-  await forgeFile.hover()
-  await page.getByRole('tooltip').getByText('nested/linked.txt', { exact: true }).waitFor()
-  console.log('通过真实 Git Worktree 的路径标签和双会话上下文。')
-
-  await page.reload()
-  await alphaSession.click()
-  await changes.getByText('./changes.txt', { exact: true }).waitFor()
-  await changes.getByText('./nested/name with spaces.txt', { exact: true }).waitFor()
-  await openSettings()
-  await page.getByRole('switch', { name: 'Convert WSL drive paths', checked: false, exact: true }).waitFor()
-  assert.equal(await backslashes.isChecked(), true)
-  assert.equal(await copySimplified.isChecked(), false)
-  await nativeSwitch.click()
-  await page.getByRole('switch', { name: 'Enable Simplify paths', checked: false, exact: true }).waitFor()
-  await alphaSession.click()
-  await chat.getByRole('button', { name: `${textFile}:42`, exact: true }).nth(1).waitFor()
-  console.log('通过配置持久化和停用后的原始路径恢复。')
+  await checkDirectories(page, alpha, external)
+  await checkPreview(page)
+  await checkApplications(page)
+  if (process.env.LEGACY_PACK) {
+    await chat.getByText('Local folder', { exact: true }).click({ button: 'right' })
+    await page.getByRole('menu').getByText('Copy simplified path', { exact: true }).click()
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), './.hidden/docs')
+    await page.getByRole('button', { name: 'Plugins', exact: true }).click()
+    await page.locator('[data-plugin-package="dsh-enhanced-files"]').getByText('Enhanced Files', { exact: true }).click()
+    await page.getByText(/Simplify paths is managing paths/).waitFor()
+    console.log('通过旧插件共存和复制简化路径去重检查。')
+  } else await checkPathSettings()
   assert.deepEqual(pageErrors, [])
+
+  async function checkPathSettings() {
+    await chat.getByText('C:/Fixture Drive/report.txt', { exact: true }).waitFor()
+    await chat.getByText('Bare path D:/report.txt.', { exact: true }).waitFor()
+    await chat.locator('pre').getByText(wslPath, { exact: true }).waitFor()
+    await chat.getByText('the fixture', { exact: true }).waitFor()
+    const workspaceLocation = `~/${relative(home, alpha)}`
+    await chat.getByText('Workspace root', { exact: true }).first().click()
+    const filesRoot = page.locator(`[data-files-page] [data-path-label][title="${workspaceLocation}"]:visible`)
+    await filesRoot.waitFor()
+    assert.equal(await filesRoot.textContent(), workspaceLocation)
+    await filesRoot.click({ button: 'right' })
+    await page.getByText('Copy simplified path', { exact: true }).click()
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), workspaceLocation)
+
+    const link = chat.getByRole('button', { name: './lines.txt:42', exact: true })
+    await link.click()
+    const filePath = page.locator('[data-textpreview-path][title="./lines.txt"]:visible')
+    await filePath.waitFor()
+    assert.equal(await filePath.textContent(), './lines.txt')
+    await page.locator('[data-textpreview-target="42"]').waitFor()
+    await link.click({ button: 'right' })
+    await page.getByText('Copy simplified path', { exact: true }).click()
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), './lines.txt')
+    await link.click({ button: 'right' })
+    await page.getByText('Copy file path', { exact: true }).click()
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), textFile)
+    const treeFile = page.locator('[data-files-body]:visible').getByText('changes.txt', { exact: true })
+    if ((await treeFile.count()) === 0) await page.locator('[data-files-navigator-toggle]:visible').click()
+    await treeFile.first().waitFor()
+    console.log('通过 Workspace、聊天路径、行号跳转、Files 和两种复制方式。')
+
+    const plugins = page.getByRole('button', { name: 'Plugins', exact: true })
+    const openSettings = async () => {
+      await plugins.click()
+      await page.locator('[data-plugin-package="dsh-enhanced-files"]').getByText('Enhanced Files', { exact: true }).click()
+    }
+    await openSettings()
+    const simplify = page.getByRole('switch', { name: 'Simplify paths', exact: true })
+    assert.equal(await simplify.isChecked(), true)
+    await simplify.click()
+    await page.getByRole('switch', { name: 'Simplify paths', checked: false, exact: true }).waitFor()
+    await tree.locator('[data-row-key^="session:"]').first().click()
+    await chat.getByRole('button', { name: textFile + ':42', exact: true }).waitFor()
+    await chat.getByText('External folder', { exact: true }).click({ button: 'right' })
+    await page.getByRole('menu').getByText('Open folder', { exact: true }).waitFor()
+    assert.equal(await page.getByRole('menu').getByText('Copy simplified path', { exact: true }).count(), 0)
+    await page.keyboard.press('Escape')
+    await openSettings()
+    await simplify.click()
+    await page.getByRole('switch', { name: 'Simplify paths', checked: true, exact: true }).waitFor()
+    const convertWsl = page.getByRole('switch', { name: 'Convert WSL drive paths', exact: true })
+    const backslashes = page.getByRole('switch', { name: 'Use backslashes in Windows drive paths', exact: true })
+    const copySimplified = page.getByRole('switch', { name: 'Allow copying simplified paths', exact: true })
+    const nativeSwitch = page.getByRole('switch', { name: 'Enable Enhanced Files', exact: true })
+    const switchAppearance = element => {
+      const { width, height, borderRadius, backgroundColor } = getComputedStyle(element)
+      return { width, height, borderRadius, backgroundColor }
+    }
+    assert.deepEqual(await convertWsl.evaluate(switchAppearance), await nativeSwitch.evaluate(switchAppearance))
+    assert.deepEqual(await copySimplified.evaluate(switchAppearance), await nativeSwitch.evaluate(switchAppearance))
+    const preferenceLayout = element => {
+      const row = element.closest('label')
+      const label = row.firstElementChild.firstElementChild
+      const range = document.createRange()
+      range.selectNodeContents(label)
+      const text = range.getBoundingClientRect()
+      const control = element.getBoundingClientRect()
+      const { right } = element.closest('[data-plugin-config]').getBoundingClientRect()
+      return {
+        labelBeforeSwitch: text.right < control.left,
+        rightAligned: Math.abs(control.right - right) < 1,
+        verticallyCentered: Math.abs((text.top + text.bottom - control.top - control.bottom) / 2) <= 2,
+        fontSize: getComputedStyle(label.firstElementChild ?? label).fontSize,
+      }
+    }
+    const expectedLayout = { labelBeforeSwitch: true, rightAligned: true, verticallyCentered: true, fontSize: '14px' }
+    for (const option of [convertWsl, backslashes, copySimplified]) {
+      assert.deepEqual(await option.evaluate(preferenceLayout), expectedLayout)
+    }
+    const desktopViewport = page.viewportSize()
+    await page.setViewportSize({ width: 420, height: desktopViewport.height })
+    for (const option of [convertWsl, backslashes, copySimplified]) {
+      assert.deepEqual(await option.evaluate(preferenceLayout), expectedLayout)
+    }
+    await page.setViewportSize(desktopViewport)
+    assert.equal(await convertWsl.isChecked(), true)
+    assert.equal(await backslashes.isChecked(), false)
+    assert.equal(await copySimplified.isChecked(), true)
+    await page.getByText('Use backslashes in Windows drive paths', { exact: true }).click()
+    await page.getByRole('switch', { name: 'Use backslashes in Windows drive paths', checked: true, exact: true }).waitFor()
+    await copySimplified.click()
+    await page.getByRole('switch', { name: 'Allow copying simplified paths', checked: false, exact: true }).waitFor()
+    const alphaSession = tree.locator('[data-row-key^="session:"]').first()
+    await alphaSession.click()
+    await chat.getByText('C:\\Fixture Drive\\report.txt', { exact: true }).waitFor()
+    await link.click({ button: 'right' })
+    await page.getByText('Copy file path', { exact: true }).waitFor()
+    assert.equal(await page.getByText('Copy simplified path', { exact: true }).count(), 0)
+    await page.keyboard.press('Escape')
+    await openSettings()
+    await convertWsl.click()
+    await page.getByRole('switch', { name: 'Convert WSL drive paths', checked: false, exact: true }).waitFor()
+    await alphaSession.click()
+    await chat.getByText('Bare path /mnt/d/report.txt.', { exact: true }).waitFor()
+    console.log('通过路径简化开关、子选项及实时更新。')
+
+    await draft.fill('Write a fixture change')
+    await send.click()
+    await chat.getByText('Fixture response complete.', { exact: true }).nth(1).waitFor()
+    const changes = page.locator('[data-changed-files]:visible')
+    await changes.waitFor()
+    await changes.getByText('Edited 2 files', { exact: true }).waitFor()
+    await changes.getByText('./changes.txt', { exact: true }).waitFor()
+    await changes.getByText('./nested/name with spaces.txt', { exact: true }).waitFor()
+    const reviewChanges = changes.getByRole('button', { name: /\.\/changes\.txt/ }).first()
+    await reviewChanges.hover()
+    await page.locator('[data-changes-preview-path]').getByText('./changes.txt', { exact: true }).waitFor()
+    await reviewChanges.click()
+    const review = page.locator('[data-changes-review]:visible')
+    await review.locator('[data-path-label][title="./changes.txt"]').waitFor()
+    await review.locator('[data-review-file]').click()
+    await page.getByRole('menu').getByText('./nested/name with spaces.txt', { exact: true }).click()
+    await review.locator('[data-path-label][title="./nested/name with spaces.txt"]').waitFor()
+    console.log('通过 File changes 卡片、悬浮预览及审阅面板。')
+
+    await plugins.click()
+    const forge = page.getByRole('switch', { name: 'Enable Change requests & worktrees', exact: true })
+    if ((await forge.getAttribute('aria-checked')) !== 'true') await forge.click()
+    await page.waitForFunction(() => [...document.querySelectorAll('[role="switch"]')]
+      .some(node => node.getAttribute('aria-label') === 'Enable Change requests & worktrees' && node.getAttribute('aria-checked') === 'true'))
+    await tree.getByText('Beta', { exact: true }).hover()
+    await page.getByRole('button', { name: 'New session in Beta', exact: true }).click()
+    await draft.fill('Show the path fixtures in the linked worktree')
+    await send.click()
+    await chat.getByRole('button', { name: `~/${relative(home, textFile)}:42`, exact: true }).waitFor()
+    const panel = page.locator('[data-session-panel-toggle]:visible')
+    if ((await panel.getAttribute('aria-expanded')) !== 'true') await panel.click()
+    await page.locator('[data-session-panel]:visible').waitFor()
+    const checkout = page.locator('[data-forge-checkout]:not([data-failed]):visible')
+    await page.locator('[data-session-panel-project]:visible').getByText('nested', { exact: true }).hover()
+    await page.getByRole('tooltip').filter({ hasText: `~/${relative(home, betaWorkspace)}` }).waitFor()
+    await checkout.getByText('beta', { exact: true }).hover()
+    await page.getByRole('tooltip').getByText(`Worktree: ~/${relative(home, beta)}`, { exact: true }).waitFor()
+    await page.locator('[data-forge-local]:visible button[data-row-part="body"]').click()
+    const forgeFile = page.locator('[data-forge-diff-file="nested/linked.txt"] [data-forge-file-label]')
+    await forgeFile.hover()
+    await page.getByRole('tooltip').getByText('nested/linked.txt', { exact: true }).waitFor()
+    console.log('通过真实 Git Worktree 的路径标签和双会话上下文。')
+
+    await page.reload()
+    await alphaSession.click()
+    await changes.getByText('./changes.txt', { exact: true }).waitFor()
+    await changes.getByText('./nested/name with spaces.txt', { exact: true }).waitFor()
+    await openSettings()
+    await page.getByRole('switch', { name: 'Convert WSL drive paths', checked: false, exact: true }).waitFor()
+    assert.equal(await backslashes.isChecked(), true)
+    assert.equal(await copySimplified.isChecked(), false)
+    await nativeSwitch.click()
+    await page.getByRole('switch', { name: 'Enable Enhanced Files', checked: false, exact: true }).waitFor()
+    await alphaSession.click()
+    await chat.getByRole('button', { name: `${textFile}:42`, exact: true }).nth(1).waitFor()
+    console.log('通过配置持久化和停用后的原始路径恢复。')
+  }
 } catch (error) {
-  if (process.env.DSH_SIMPLIFY_PATH_DEBUG) {
+  if (process.env.DEBUG_WEB) {
     if (page) {
-      console.error((await page.locator('body').innerText()).slice(0, 3600))
+      console.error((await page.locator('body').innerText()).slice(-1800))
       console.error(await page.evaluate(() => ({
+        rows: [...document.querySelectorAll('[data-row-key]')].map(el => [el.dataset.rowKey, el.getAttribute('aria-expanded'), el.textContent.slice(0, 36)]),
         paths: [...document.querySelectorAll('[class*="hoverPath"]')].map(node => node.outerHTML),
-        pluginEntries: window.__DSH_BOOT__?.entries?.filter(row => JSON.stringify(row).includes('simplify-path')),
+        pluginEntries: window.__DSH_BOOT__?.entries?.filter(row => JSON.stringify(row).includes('enhanced-files')),
       })))
     }
-    console.error(logs.slice(-30).join('\n'))
+    console.error(logs.slice(-24).join('\n'))
   }
   throw error
 } finally {

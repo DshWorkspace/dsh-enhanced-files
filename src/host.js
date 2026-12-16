@@ -1,3 +1,4 @@
+import { directoryRoute } from './directories.js'
 import z from '@deepseek-ai/schemastery'
 import { defaults } from './preferences.js'
 
@@ -6,4 +7,8 @@ export const Config = z.object(Object.fromEntries(Object.entries(defaults).map((
   key, z.boolean().default(value).volatile(),
 ])))
 
-export function apply() {}
+export function apply(ctx) {
+  ctx.inject(['connection', 'workspaceFiles', 'fs'], scope => {
+    scope.effect(() => scope.connection.fetch.register(directoryRoute(scope)))
+  })
+}

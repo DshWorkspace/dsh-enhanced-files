@@ -2,14 +2,12 @@ import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 import { createElement as h, useState } from 'react'
 import { defaults } from './preferences.js'
 
-// 沿用 DSH Worktree 设置页的行布局，开关外观由 DSH 的 Switch 自身绘制。
-const preferenceRowStyle = {
-  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 24, padding: '12px 0',
-  fontSize: 13, fontWeight: 500, lineHeight: 1.5, color: 'var(--dsw-alias-label-primary)',
-}
+import row from '@deepseek-ai/dsh-client-ui-theme/src/client/FontSizeRow.module.css'
 
 export const dictionaries = {
   zh: {
+    simplifyPaths: '简化路径', openFolder: '打开文件夹', denied: '无法读取该目录，请检查目录是否存在及主机访问权限。',
+    legacy: '当前由「简化文件路径」插件管理。停用旧插件并刷新后，本页的路径设置会生效。',
     convertWslPaths: '转换 WSL 盘符路径',
     windowsBackslashes: 'Windows 盘符使用反斜杠',
     copySimplifiedPath: '允许复制简化路径',
@@ -19,6 +17,8 @@ export const dictionaries = {
     saveFailed: '无法保存路径显示设置',
   },
   en: {
+    simplifyPaths: 'Simplify paths', openFolder: 'Open folder', denied: 'Cannot read the folder. Check its location and host permissions.',
+    legacy: 'Simplify paths is managing paths. Disable the old plugin and refresh to use these settings.',
     convertWslPaths: 'Convert WSL drive paths',
     windowsBackslashes: 'Use backslashes in Windows drive paths',
     copySimplifiedPath: 'Allow copying simplified paths',
@@ -29,7 +29,7 @@ export const dictionaries = {
   },
 }
 
-export function Preferences({ t, usePreferences, setPreference }) {
+export function Preferences({ t, usePreferences, setPreference, legacy }) {
   const snapshot = usePreferences(state => state)
   const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -46,12 +46,14 @@ export function Preferences({ t, usePreferences, setPreference }) {
     }
   }
 
+  if (legacy) return h('p', null, t('legacy'))
   const disabled = snapshot.status !== 'ready' || !snapshot.writable || saving
   return h('div', null,
     Object.entries(defaults).map(([field, initial]) => {
+      if (field !== 'simplifyPaths' && snapshot.value?.simplifyPaths === false) return null
       const label = t(field)
-      return h('label', { key: field, style: preferenceRowStyle },
-        h('span', null, label),
+      return h('label', { key: field, className: row.row },
+        h('span', { className: row.rowText }, h('span', { className: row.title }, label)),
         h(Switch, {
           label, checked: snapshot.value?.[field] ?? initial, disabled,
           onChange: value => { void change(field, value) },

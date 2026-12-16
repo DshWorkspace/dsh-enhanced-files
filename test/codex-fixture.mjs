@@ -11,7 +11,7 @@ const localFile = 'test/name with spaces.mjs'
 const lastFile = 'src/hidden-until-expanded.js'
 
 /** 通过本地 RPC 回放一个已完成的 Codex 轮次，Web 端由实际的 dsh-codex 插件渲染。 */
-export async function startCodexFixture(home, workspace) {
+export async function startCodexFixture(home, workspace, links) {
   const socketPath = join(home, 'codex.sock')
   const now = Math.floor(Date.now() / 1000)
   const thread = {
@@ -29,7 +29,7 @@ export async function startCodexFixture(home, workspace) {
         path: join(workspace, file), kind: { type: 'add' }, diff: 'New content\n',
       })),
     ] },
-    { id: 'fixture-response', type: 'agentMessage', text: 'Codex changes complete.' },
+    { id: 'fixture-response', type: 'agentMessage', text: links + '\n\nCodex changes complete.' },
   ] }
   const emptyPage = { data: [], nextCursor: null }
   const methods = {
@@ -65,8 +65,9 @@ export async function startCodexFixture(home, workspace) {
   }
 }
 
-export async function verifyCodexTurnChanges(page, literalCode) {
+export async function verifyCodexTurnChanges(page, literalCode, folders) {
   await page.getByRole('tree').getByText(sessionName, { exact: true }).click()
+  await folders()
   const tail = page.locator('[data-slot="conversation.chat.turnTail"]')
   await tail.getByRole('button', { name: '5 files changed', exact: true }).click()
   const local = tail.getByRole('button', { name: `./${localFile}`, exact: true })

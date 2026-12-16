@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Simplify paths",
-    "description": "Show shorter file paths in Chat, Workspaces, Files, changes and worktrees."
+    "title": "Enhanced Files",
+    "description": "Browse linked folders, reuse file associations, preview local images in HTML and shorten paths."
   }
 }
