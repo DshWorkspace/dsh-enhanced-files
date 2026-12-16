@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { delimiter, dirname, join, relative, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -13,6 +13,7 @@ import { chromium } from 'playwright-core'
 import pkg from '../package.json' with { type: 'json' }
 import { prepareFiles, fileLinks, checkDirectories, checkPreview, checkApplications } from './files-web.mjs'
 import { startCodexFixture, verifyCodexTurnChanges } from './codex-fixture.mjs'
+import { prepareReinstall, checkPluginInstall } from './plugin-install-web.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const runtime = join(root, '.runtime')
@@ -134,6 +135,9 @@ let page
 try {
   await seedWorkspaces()
   await prepareFiles(alpha, external)
+  await copyFile(pack, join(alpha, 'dsh-demo.tgz'))
+  await mkdir(join(alpha, 'dsh-folder.tgz'))
+  const reinstall = process.env.REINSTALL_PROJECT && await prepareReinstall(process.env.REINSTALL_PROJECT, alpha)
   await mkdir(join(home, 'tmp'))
   process.env.TMPDIR = runtime
   model = await startModel()
@@ -143,14 +147,18 @@ try {
     PATH: `${dirname(dsh)}${delimiter}${process.env.PATH}`,
     DSH_HOME: home, HOME: home, CODEX_HOME: join(home, 'codex'), XDG_DATA_HOME: join(home, '.local'),
     TMPDIR: join(home, 'tmp'),
+    // CLI 初始化和 Web 安装使用同一仓库。跨 Profile 共享硬链接会因 ctime 变化触发 DSH 热重载。
+    CI: '1', PNPM_HOME: join(home, 'pnpm'),
+    pnpm_config_store_dir: join(runtime, 'pnpm-store'), pnpm_config_package_import_method: 'copy',
     npm_config_cache: join(runtime, 'npm-cache'),
     DEEPSEEK_API_KEY: 'enhanced-files-fixture',
     DEEPSEEK_BASE_URL: `http://127.0.0.1:${model.address().port}`,
     ...(codex && { DSH_CODEX_SOCKET: codex.socketPath }),
   }
   const packages = codex ? [pack, resolve(codexPack)] : [pack]
+  if (reinstall) packages.push(reinstall.pack)
   if (process.env.LEGACY_PACK) packages.push(resolve(process.env.LEGACY_PACK))
-  const installed = await command(dsh, ['plugin', '--profile', 'web', 'add', ...packages, '--store-dir', join(runtime, 'pnpm-store')], {
+  const installed = await command(dsh, ['plugin', '--profile', 'web', 'add', ...packages], {
     cwd: root, env: environment, timeout: 180_000,
   })
   logs.push(installed.stdout, installed.stderr)
@@ -224,6 +232,7 @@ try {
   await checkDirectories(page, alpha, external)
   await checkPreview(page)
   await checkApplications(page)
+  await checkPluginInstall(page, alpha, reinstall)
   if (process.env.LEGACY_PACK) {
     await chat.getByText('Local folder', { exact: true }).click({ button: 'right' })
     await page.getByRole('menu').getByText('Copy simplified path', { exact: true }).click()

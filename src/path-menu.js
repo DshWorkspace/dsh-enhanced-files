@@ -1,12 +1,14 @@
 import { createContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-menu/src/client/trigger.ts'
+import { IconPluginPinwheelOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { namesDirectory } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/failure-line.ts'
 import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 import { fileAddressFor, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import { nativePathActions } from './applications.jsx'
+import { openInstaller, pluginArchivePath } from './plugin-install.js'
 import { name } from './preferences.js'
 
-/** Markdown 和工具卡经常只有路径。延迟到手势时才识别类型，不为历史中的每条链接发请求。 */
-export function installFolderMenu(ctx) {
+/** 注册目录操作。系统打开与预览页共用 Host 提供的桌面能力。 */
+function installFolderMenu(ctx) {
   const menus = ctx.contextMenus
   const t = ctx.locale.bind(name)
   const native = ctx.locale.bind('open-in-app')
@@ -30,7 +32,48 @@ export function installFolderMenu(ctx) {
       ]
     },
   }))
+}
 
+/** 仅在有安装权限时提供入口，撤销权限或切换 Host 时丢弃尚未处理的点击。 */
+function installPluginMenu(ctx, stat) {
+  ctx.inject(['pluginNavigation', 'remoteAccess', 'remote.pluginManager'], scope => {
+    const manager = scope.slots.entries('main').find(entry => entry.options.key === 'plugins')?.inject()
+    if (!manager) return
+    const t = scope.locale.bind(name)
+    const key = name + '.install'
+    scope.remoteAccess.whenAccess('pluginManager/installBundle', function* () {
+      let pending
+      const cancel = () => pending?.abort()
+      yield cancel
+      yield scope.on('connection/reset', cancel)
+      yield scope.slots.inject('contextMenu.icon', () =>
+        scope.slots.register({ name: 'contextMenu.icon', key }, IconPluginPinwheelOutlineRegular))
+      yield scope.contextMenus.register({
+        id: key, target: 'file', order: 120,
+        async resolve(target, signal) {
+          const path = await pluginArchivePath(target, stat, signal)
+          if (!path) return []
+          return [{
+            id: 'install', icon: { key }, label: t('installPlugin'), failureLabel: t('installFailed'),
+            run() {
+              cancel()
+              pending = new AbortController()
+              return openInstaller(scope, manager, path, pending.signal)
+            },
+          }]
+        },
+      })
+    })
+  })
+}
+
+/** Markdown 和工具卡经常只有路径。延迟到手势时才识别类型，不为历史中的每条链接发请求。 */
+export function installPathMenus(ctx) {
+  const menus = ctx.contextMenus
+  const stat = ({ sessionId, path }, signal) => ctx.remote.workspaceFiles.stat(sessionId, path, signal).catch(() => null)
+  const checked = new WeakMap()
+  installFolderMenu(ctx)
+  installPluginMenu(ctx, (target, signal) => checked.has(target) ? checked.get(target) : stat(target, signal))
   ctx.effect(() => {
     const root = ctx.slots.hostFace().root
     let pending
@@ -44,10 +87,14 @@ export function installFolderMenu(ctx) {
       const { sessionId, path } = target.value
       const request = new AbortController()
       pending = request
-      const result = await ctx.remote.workspaceFiles.stat(sessionId, path, request.signal).catch(() => null)
+      const result = await stat(target.value, request.signal)
       if (request.signal.aborted) return
       pending = undefined
-      open(namesDirectory(result?.error) ? { kind: 'directory', value: { sessionId, path } } : target, point, opener)
+      if (namesDirectory(result?.error)) return open({ kind: 'directory', value: { sessionId, path } }, point, opener)
+      // 同一次菜单解析共用已检查的 Host 路径。下次手势即使来自同一行，也要重新判断文件类型。
+      const value = { ...target.value }
+      checked.set(value, result)
+      open({ kind: 'file', value }, point, opener)
     }
     // 复用 DSH 的鼠标、键盘、焦点与菜单锚点处理。已有明确类型的树节点直接沿用原绑定。
     function attach() {

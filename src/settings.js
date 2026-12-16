@@ -16,6 +16,8 @@ export const dictionaries = {
     copy: '复制简化路径',
     copied: '已复制简化路径',
     copyFailed: '无法复制简化路径',
+    installPlugin: '作为插件安装',
+    installFailed: '无法打开插件安装，请检查连接和安装权限。',
     saveFailed: '无法保存路径显示设置',
   },
   en: {
@@ -29,6 +31,8 @@ export const dictionaries = {
     copy: 'Copy simplified path',
     copied: 'Simplified path copied',
     copyFailed: 'Could not copy simplified path',
+    installPlugin: 'Install as plugin',
+    installFailed: 'Could not open the plugin installer. Check the connection and installation permissions.',
     saveFailed: 'Could not save path display settings',
   },
 }

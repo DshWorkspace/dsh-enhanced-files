@@ -29,6 +29,8 @@ export function fileLinks(workspace, external) {
     '[Workspace root](' + workspace + ')',
     '[Preview HTML](' + workspace + '/nested/preview.html)',
     '[Portable archive](' + workspace + '/test.zip)',
+    '[Plugin archive](' + workspace + '/dsh-demo.tgz)',
+    '[Archive folder](' + workspace + '/dsh-folder.tgz)',
   ].join('\n\n')
 }
 
@@ -220,6 +222,14 @@ export async function checkDirectories(page, workspace, external) {
   assert.equal(await privateFile.count(), 0)
   await root.click()
   await page.locator('[data-files-root="'+workspace+'"]:visible').first().waitFor()
+  const install = menu.getByText('Install as plugin', { exact: true })
+  for (const label of ['Archive folder', 'Plugin archive']) {
+    await chat.getByText(label, { exact: true }).first().click({ button: 'right' })
+    await sidebar.waitFor()
+    assert.equal(await install.count(), label === 'Plugin archive' ? 1 : 0, label)
+    await page.keyboard.press('Escape')
+    await menu.waitFor({ state: 'hidden' })
+  }
   console.log('通过跨项目导航、三级标题路径跳转、系统打开、搜索联动、隐藏项、访问失败及越界链接检查。')
 }
 
@@ -260,6 +270,7 @@ export async function checkApplications(page) {
   const menu = page.getByRole('menu')
   const fallback = menu.getByText('Open in default application', { exact: true })
   await fallback.waitFor()
+  assert.equal(await menu.getByText('Install as plugin', { exact: true }).count(), 0)
   if (!await fallback.isEnabled()) {
     assert.equal(calls.length, 0)
     await page.keyboard.press('Escape')

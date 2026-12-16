@@ -8,7 +8,7 @@ import { FilesBody } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/F
 import { treeRootOf } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/workspace-tree.ts'
 import { name } from './preferences.js'
 import { adaptPreview } from './preview-slots.js'
-import { installFolderMenu } from './folder-menu.js'
+import { installPathMenus } from './path-menu.js'
 import { HiddenToggle, installHiddenFiles } from './hidden-files.jsx'
 import { folderView } from './folder-view.js'
 import { historyFor, remember, visit } from './folder-history.js'
@@ -87,7 +87,7 @@ function WorkspaceRoot({ tab }) {
 /** 保留 DSH 的资源地址和会话。只有 Host 确认的目录才交给文件页，预览路径另开文件页跳转。 */
 export function installFolders(ctx) {
   ctx.inject(['remote', 'sessions', 'locale', 'slots', 'contextMenus', 'sidebarRight', 'sidebarRightTabs', 'remote.workspaceFiles'], scope => {
-    installFolderMenu(scope)
+    installPathMenus(scope)
     const visibility = installHiddenFiles(scope, scope.locale.bind('sidebarFiles'))
     const t = scope.locale.bind(name)
     scope.slots.inject(actions, () => bindTree(scope.slots.hostFace().factoryOf(navigator)))
