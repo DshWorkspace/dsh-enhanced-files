@@ -51,6 +51,7 @@ async function seedWorkspaces() {
   await git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main')
   await git('worktree', 'add', '-b', 'beta', beta)
   await writeFile(join(betaWorkspace, 'linked.txt'), 'After the worktree change\n')
+  await writeFile(join(betaWorkspace, '.beta.txt'), 'hidden in the second workspace')
   const now = new Date().toISOString()
   const workspaces = Object.fromEntries([
     ['Alpha', alpha], ['Beta', betaWorkspace], ['Windows paths', '/mnt/c/Fixture Drive'],
@@ -80,6 +81,7 @@ async function startModel() {
       `Read [the fixture](${textFile}).`,
       `\`\`\`text\n${wslPath}\n\`\`\``,
       fileLinks(alpha, external),
+      `[Beta root](${betaWorkspace})`,
       'Fixture response complete.',
     ].join('\n\n')
     const blocks = toolTurn ? [changedFile, secondChangedFile].map((file, index) => ({
@@ -259,6 +261,16 @@ try {
     const treeFile = page.locator('[data-files-body]:visible').getByText('changes.txt', { exact: true })
     if ((await treeFile.count()) === 0) await page.locator('[data-files-navigator-toggle]:visible').click()
     await treeFile.first().waitFor()
+    const preview = page.locator('[data-files-navigator-mode]:visible')
+    const previewToggle = preview.locator('[data-files-show-hidden]')
+    const previewField = await preview.locator('[data-files-search]').locator('..').boundingBox()
+    const previewEye = await previewToggle.boundingBox()
+    assert.ok(previewEye.x >= previewField.x + previewField.width)
+    await previewToggle.click()
+    await preview.getByText('.private.txt', { exact: true }).waitFor()
+    await preview.locator('[data-files-search-settings-toggle]').click()
+    await preview.locator('[data-files-respect-gitignore]').uncheck()
+    await page.keyboard.press('Escape')
     console.log('通过 Workspace、聊天路径、行号跳转、Files 和两种复制方式。')
 
     const plugins = page.getByRole('button', { name: 'Plugins', exact: true })
@@ -365,6 +377,19 @@ try {
     await draft.fill('Show the path fixtures in the linked worktree')
     await send.click()
     await chat.getByRole('button', { name: `~/${relative(home, textFile)}:42`, exact: true }).waitFor()
+    await chat.getByText('Beta root', { exact: true }).click()
+    const files = page.locator('[data-files-page]:visible')
+    await files.getByText('.beta.txt', { exact: true }).waitFor()
+    const eye = files.locator('[data-files-show-hidden]:visible')
+    assert.equal(await eye.getAttribute('aria-pressed'), 'true')
+    const openSearch = async () => {
+      if (!await files.locator('[data-files-search]').isVisible()) await files.locator('[data-files-search-toggle]').click()
+    }
+    await openSearch()
+    await files.locator('[data-files-search-settings-toggle]').click()
+    assert.equal(await files.locator('[data-files-respect-gitignore]').isChecked(), true)
+    await page.keyboard.press('Escape')
+    console.log('通过预览导航、跨工作区显示隐藏项和独立忽略设置检查。')
     const panel = page.locator('[data-session-panel-toggle]:visible')
     if ((await panel.getAttribute('aria-expanded')) !== 'true') await panel.click()
     await page.locator('[data-session-panel]:visible').waitFor()
@@ -383,6 +408,10 @@ try {
     await alphaSession.click()
     await changes.getByText('./changes.txt', { exact: true }).waitFor()
     await changes.getByText('./nested/name with spaces.txt', { exact: true }).waitFor()
+    const filesTab = page.getByRole('tab').filter({ hasText: /^Files$/ })
+    await filesTab.click()
+    await files.getByText('.private.txt', { exact: true }).waitFor()
+    assert.equal(await eye.getAttribute('aria-pressed'), 'true')
     await openSettings()
     await page.getByRole('switch', { name: 'Convert WSL drive paths', checked: false, exact: true }).waitFor()
     assert.equal(await backslashes.isChecked(), true)
@@ -391,6 +420,17 @@ try {
     await page.getByRole('switch', { name: 'Enable Enhanced Files', checked: false, exact: true }).waitFor()
     await alphaSession.click()
     await chat.getByRole('button', { name: `${textFile}:42`, exact: true }).nth(1).waitFor()
+    await filesTab.click()
+    await files.getByText('changes.txt', { exact: true }).waitFor()
+    await openSearch()
+    const original = files.locator('[data-files-navigator] [data-files-show-hidden]:visible')
+    assert.equal(await original.getAttribute('aria-pressed'), 'false')
+    await files.locator('[data-files-search-settings-toggle]').click()
+    assert.equal(await files.locator('[data-files-respect-gitignore]').isChecked(), false)
+    await page.keyboard.press('Escape')
+    assert.equal(await files.getByText('.private.txt', { exact: true }).count(), 0)
+    await original.click()
+    await files.getByText('.private.txt', { exact: true }).waitFor()
     console.log('通过配置持久化和停用后的原始路径恢复。')
   }
 } catch (error) {

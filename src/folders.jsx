@@ -12,12 +12,14 @@ import css from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/FilesBody.m
 import { endpoint, name } from './preferences.js'
 import { adaptPreview } from './preview-slots.js'
 import { installFolderMenu } from './folder-menu.js'
+import { HiddenToggle, installHiddenFiles } from './hidden-files.jsx'
 
 // 外部目录只在打开和手动刷新时读取，避免为工作区外的每层目录创建常驻监听。
 async function* initialListing() { yield 'ready' }
 
-function ExternalFolder({ root, tab, sessionId, useContextMenu, renderFactorySlot, t, denied }) {
+function ExternalFolder({ root, tab, sessionId, useContextMenu, renderFactorySlot, t, denied, visibility }) {
   const { getTriggerProps } = useContextMenu()
+  const showHidden = useSyncExternalStore(visibility.subscribe, visibility.getSnapshot)
   // 单独的标签页实例可复用原生加载、收起和删项逻辑，不影响会话原有工作区树。
   const [store] = useState(() => {
     const instance = createFilesStore().create(sessionId)
@@ -71,11 +73,12 @@ function ExternalFolder({ root, tab, sessionId, useContextMenu, renderFactorySlo
           <IconRefreshOutlineRegular />
         </button>
       </Tooltip>
+      <HiddenToggle visibility={visibility} t={t} />
     </div>
     <div className={css.body} data-files-body="" data-files-root={root}>
       {renderFactorySlot('sidebar.files.tree', {
-        root: treeRootOf(root), expanded, entries: workspaceEntries(levels, true),
-        directories: workspaceDirectories(tree, t, true),
+        root: treeRootOf(root), expanded, entries: workspaceEntries(levels, showHidden),
+        directories: workspaceDirectories(tree, t, showHidden),
         onToggle: toggle, onOpen: entry => tab.actions.openResource(sessionFileAddress(sessionId, entry.path)),
         rowTriggerProps: (entry, kind) => menu(entry.path, kind),
       })}
@@ -96,6 +99,7 @@ export function installFolders(ctx) {
   ctx.inject(['remote', 'sessions', 'locale', 'slots', 'contextMenus', 'sidebarRight', 'sidebarRightTabs', 'remote.workspaceFiles'], scope => {
     installFolderMenu(scope)
     const t = scope.locale.bind('sidebarFiles')
+    const visibility = installHiddenFiles(scope, t)
     const labels = scope.locale.bind(name)
     adaptPreview(scope, 'sidebar.right.pane.tab', '@deepseek-ai/dsh-client-ui-sidebar-documentpreview', Native =>
       function DirectoryPreview(props) {
@@ -107,7 +111,8 @@ export function installFolders(ctx) {
             file.sessionId !== props.sessionId || revealableDirectory(file, props.sessionId, cwd)) return <Native {...props} />
         const root = resolveWorkspacePath(cwd, file.path)
         if (cwd && treeRootOf(cwd) === treeRootOf(root)) return <WorkspaceRoot tab={tab} />
-        return <ExternalFolder {...props} key={JSON.stringify([tab.id, root])} root={root} tab={tab} t={t} denied={labels('denied')} />
+        return <ExternalFolder {...props} key={JSON.stringify([tab.id, root])} root={root} tab={tab}
+          t={t} denied={labels('denied')} visibility={visibility} />
       })
   })
 }

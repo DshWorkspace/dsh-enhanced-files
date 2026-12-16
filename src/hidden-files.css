@@ -1,0 +1,20 @@
+/* 文件页已有标题栏按钮。预览旁的导航没有标题栏，沿用原生按钮，给它留出框外的位置。 */
+[data-files-page]:has([data-slot="sidebar.right.tab.files.actions"] [data-files-show-hidden])
+  [data-files-navigator] [data-files-show-hidden] {
+  display: none;
+}
+
+[data-files-navigator-mode] :has(> [data-files-search]) {
+  margin-inline-end: 32px;
+}
+
+[data-files-navigator-mode] [data-files-show-hidden] {
+  position: absolute;
+  inset-inline-end: 8px;
+}
+
+@media (pointer: coarse) {
+  [data-files-navigator-mode] :has(> [data-files-search]) {
+    margin-inline-end: 36px;
+  }
+}
