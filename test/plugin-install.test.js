@@ -31,15 +31,28 @@ test('撤销安装权限后忽略刚返回的清单，不打开向导或提交�
   await click
 })
 
-test('原生向导正在后台安装时只重新显示，保留已有的安装来源', async () => {
-  const install = { open: false, requestId: 'active', phase: 'running', spec: '/out/dsh-old.tgz' }
-  const ctx = { pluginNavigation: { openList() {} }, get: assert.fail }
-  const manager = {
+function installer(install) {
+  return {
     hooks: { pluginManager: { getSnapshot: () => ({ install }) } },
     openInstall() { install.open = true },
     editInstallSpec(path) { install.spec = path },
   }
-  await openInstaller(ctx, manager, '/out/dsh-new.tgz')
+}
+
+test('未启用重装联动时原地预填来源，重复点击仍展示原有向导', async () => {
+  const install = { open: false, phase: 'idle', spec: '' }
+  const ctx = { pluginNavigation: { openList: assert.fail }, get: () => undefined }
+  const manager = installer(install)
+  assert.equal(await openInstaller(ctx, manager, '/out/dsh-first.tgz'), true)
+  assert.equal(await openInstaller(ctx, manager, '/out/dsh-other.tgz'), true)
+  assert.equal(install.open, true)
+  assert.equal(install.spec, '/out/dsh-first.tgz')
+})
+
+test('原生向导正在后台安装时只重新显示，保留已有的安装来源', async () => {
+  const install = { open: false, requestId: 'active', phase: 'running', spec: '/out/dsh-old.tgz' }
+  const ctx = { pluginNavigation: { openList: assert.fail }, get: assert.fail }
+  assert.equal(await openInstaller(ctx, installer(install), '/out/dsh-new.tgz'), true)
   assert.equal(install.open, true)
   assert.equal(install.spec, '/out/dsh-old.tgz')
 })

@@ -204,13 +204,17 @@ try {
     const codexUrl = new URL(native)
     codexUrl.searchParams.set('mode', 'codex')
     await page.goto(codexUrl.href)
-    await verifyCodexTurnChanges(page, codex.literalCode, () => checkDirectories(page, alpha, external))
+    const checkCodexFiles = async () => {
+      await checkDirectories(page, alpha, external)
+      await checkPluginInstall(page, alpha)
+    }
+    await verifyCodexTurnChanges(page, codex.literalCode, checkCodexFiles)
     const aggregate = new URL(native)
     aggregate.searchParams.set('mode', 'aggregate')
     // 通过聚合入口自己的当前会话恢复逻辑打开同一条历史。新 Profile 默认会自动建立原生草稿。
     await page.evaluate(() => localStorage.setItem('dsh.aggregate.sessions.current', JSON.stringify({ sessionId: 'codex:codex-path-fixture' })))
     await page.goto(aggregate.href)
-    await checkDirectories(page, alpha, external)
+    await checkCodexFiles()
     await page.goto(native.href)
     console.log('通过 dsh-codex 的历史文件变更列表、差异标题、展开更多文件和工作树选择器。')
   }
@@ -391,6 +395,13 @@ try {
     console.log('通过 File changes 卡片、悬浮预览及审阅面板。')
 
     await plugins.click()
+    // 文件菜单关闭后，管理页应只显示自己的空白安装向导。
+    await page.getByRole('button', { name: 'Add plugin', exact: true }).click()
+    const dialog = page.locator('[role="dialog"][aria-modal="true"]')
+    assert.equal(await dialog.getByRole('textbox', { name: 'Package name or address' }).inputValue(), '')
+    assert.equal(await dialog.count(), 1)
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
     const forge = page.getByRole('switch', { name: 'Enable Change requests & worktrees', exact: true })
     if ((await forge.getAttribute('aria-checked')) !== 'true') await forge.click()
     await page.waitForFunction(() => [...document.querySelectorAll('[role="switch"]')]

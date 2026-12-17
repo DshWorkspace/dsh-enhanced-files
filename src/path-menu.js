@@ -1,10 +1,12 @@
 import { createContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-menu/src/client/trigger.ts'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { IconPluginPinwheelOutlineRegular, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { namesDirectory } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/failure-line.ts'
 import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 import { fileAddressFor, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import { nativePathActions } from './applications.jsx'
 import { openInstaller, pluginArchivePath } from './plugin-install.js'
+import { FileInstaller } from './file-installer.jsx'
 import { name } from './preferences.js'
 
 // 同一路径可能出现在多个标签、聊天和标题中。只有列表行捕获了所属页的导航操作。
@@ -76,16 +78,22 @@ function installFolderMenu(ctx) {
 
 /** 仅在有安装权限时提供入口，撤销权限或切换 Host 时丢弃尚未处理的点击。 */
 function installPluginMenu(ctx, stat) {
+  // pluginNavigation 由管理页注册完成后提供，随管理权限撤销而释放。
   ctx.inject(['pluginNavigation', 'remoteAccess', 'remote.pluginManager'], scope => {
     const manager = scope.slots.entries('main').find(entry => entry.options.key === 'plugins')?.inject()
     if (!manager) return
     const t = scope.locale.bind(name)
     const key = name + '.install'
     scope.remoteAccess.whenAccess('pluginManager/installBundle', function* () {
+      const active = createSnapshotStore(false)
       let pending
       const cancel = () => pending?.abort()
       yield cancel
       yield scope.on('connection/reset', cancel)
+      yield scope.slots.inject('shell.overlay', () => scope.slots.register({
+        name: 'shell.overlay', id: key, locale: 'pluginManager',
+        inject: () => ({ manager, active, hooks: { pluginManager: manager.hooks.pluginManager } }),
+      }, FileInstaller))
       yield scope.slots.inject('contextMenu.icon', () =>
         scope.slots.register({ name: 'contextMenu.icon', key }, IconPluginPinwheelOutlineRegular))
       yield scope.contextMenus.register({
@@ -95,10 +103,10 @@ function installPluginMenu(ctx, stat) {
           if (!path) return []
           return [{
             id: 'install', icon: { key }, label: t('installPlugin'), failureLabel: t('installFailed'),
-            run() {
+            async run() {
               cancel()
               pending = new AbortController()
-              return openInstaller(scope, manager, path, pending.signal)
+              if (await openInstaller(scope, manager, path, pending.signal)) active.set(true)
             },
           }]
         },

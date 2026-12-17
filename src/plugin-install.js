@@ -11,7 +11,7 @@ export async function pluginArchivePath(target, stat, signal) {
   if (archive.test(path) && folderSteps(path).some(step => /^dsh-/i.test(step.name))) return path
 }
 
-/** 管理页可能还没打开，首次点击时也要能识别已安装的来源。仅在启用重装插件时查询清单。 */
+/** 仅在启用重装插件时查询当前来源。返回 true 表示文件菜单应展示原生安装向导。 */
 export async function openInstaller(ctx, manager, path, signal) {
   const install = () => manager.hooks.pluginManager.getSnapshot().install
   const busy = () => {
@@ -24,9 +24,10 @@ export async function openInstaller(ctx, manager, path, signal) {
     if (!packages.ok) throw new Error(packages.error.message)
     if (!busy() && ctx.get('pluginReinstall')?.tryReinstall(path, packages.value)) return
   }
-  ctx.pluginNavigation.openList()
-  // 原生向导会重新显示后台的安装任务，不能把另一个文件的路径填进去。
-  if (install().open) return
-  manager.openInstall()
-  if (install().phase === 'idle') manager.editInstallSpec(path)
+  // 不覆盖已有输入。重新显示后台任务时，openInstall 会恢复进度而非开始新任务。
+  if (!install().open) {
+    manager.openInstall()
+    if (install().phase === 'idle') manager.editInstallSpec(path)
+  }
+  return true
 }
