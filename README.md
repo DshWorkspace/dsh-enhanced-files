@@ -1,4 +1,4 @@
-# Enhanced Files · 文件增强
+# <img src="assets/enhanced-files-icon.svg" width="30" height="30" alt=""> Enhanced Files · 文件增强
 
 为 DeepSeek Harness Web 增强文件和目录链接。已在 DSH `0.3.0-rc.2` 的原生、Codex 和聚合页面验证。
 

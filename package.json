@@ -1,6 +1,7 @@
 {
   "name": "dsh-enhanced-files",
   "version": "0.1.2",
+  "icon": "./assets/enhanced-files-icon.svg",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/DshWorkspace/dsh-enhanced-files.git"
@@ -19,6 +20,7 @@
     "./package.json": "./package.json"
   },
   "files": [
+    "assets/enhanced-files-icon.svg",
     "dist/client.js",
     "dist/THIRD-PARTY-LICENSES.txt",
     "src/host.js",
