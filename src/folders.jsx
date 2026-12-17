@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
-import { resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
+import { fileAddressFor, parseFileAddress, resolveWorkspacePath, workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { namesDirectory } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/failure-line.ts'
 import { revealableDirectory } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/directory-handoff.ts'
 import { hostFileOf } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/rpc.ts'
@@ -8,7 +8,7 @@ import { FilesBody } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/F
 import { treeRootOf } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/workspace-tree.ts'
 import { name } from './preferences.js'
 import { adaptPreview } from './preview-slots.js'
-import { installPathMenus } from './path-menu.js'
+import { folderRowMenu, installPathMenus } from './path-menu.js'
 import { HiddenToggle, installHiddenFiles } from './hidden-files.jsx'
 import { folderView } from './folder-view.js'
 import { historyFor, remember, visit } from './folder-history.js'
@@ -16,6 +16,7 @@ import { folderAccessory, FolderTools, PathNavigation } from './folder-navigatio
 
 const actions = 'sidebar.right.tab.files.actions'
 const navigator = 'sidebar.files.navigator'
+const filesId = '@deepseek-ai/dsh-client-ui-sidebar-files'
 
 // 文档标签没有文件页的操作插槽。沿用原生目录按钮、应用清单、最近选择与启动反馈。
 function DirectoryAction({ ctx, absolutePath }) {
@@ -29,17 +30,31 @@ function DirectoryAction({ ctx, absolutePath }) {
     useOpenInAppLaunch={read(hooks.openInAppLaunch)} useShortcuts={() => undefined} />
 }
 
-// 只给目录页提供行尾动作。文件预览旁的工作区导航原样传递。
+// 只给目录页的树和搜索结果绑定手势。文件预览旁的工作区导航原样传递。
 function bindTree(entry) {
   const Native = entry.component
-  function Navigator({ directoryView, accessory, ...props }) {
+  function Navigator({ directoryView, accessory, rowMenu, ...props }) {
     if (!accessory) return <Native {...props} />
     const render = (slot, input, options) => props.renderFactorySlot(slot, input, slot === 'sidebar.files.tree'
       ? { ...options, slots: { ...options?.slots, accessory } } : options)
-    return <Native {...props} {...directoryView} renderFactorySlot={render} />
+    return <Native {...props} {...directoryView} useContextMenu={() => rowMenu} renderFactorySlot={render} />
   }
   entry.component = Navigator
   return () => { if (entry.component === Navigator) entry.component = Native }
+}
+
+/** 用目录资源地址区分独立标签和每个面板唯一的「文件」页，保留原生文件预览的类型选择。 */
+function openBackground(sidebar, sessionId, { panel, tab }, root, path, kind) {
+  // 浮窗只能容纳一个标签，新增内容落到侧栏，同时保留侧栏原来的选中项。
+  const docked = panel.isFloating ? sidebar.commandTarget(null) : undefined
+  sidebar.openResourceIn(sessionId, fileAddressFor(sessionId, root, path), {
+    kind: kind === 'directory' ? 'files' : undefined,
+    paneId: panel.isFloating ? docked?.paneId : panel.id,
+    revealIfOpened: false,
+  })
+  // DSH 打开资源时会选中它。在同一次鼠标事件中同步恢复，避免卸载当前目录和搜索。
+  if (docked?.tabId) sidebar.focus(docked.tabId)
+  sidebar.focus(tab.id)
 }
 
 function FolderPage({ ctx, initial, project, info, props, visibility, external, Body, t }) {
@@ -54,14 +69,20 @@ function FolderPage({ ctx, initial, project, info, props, visibility, external, 
   const view = useMemo(() => local ? undefined : folderView(ctx, sessionId, root, visibility, t),
     [ctx, local, root, sessionId, visibility, t])
   useEffect(() => () => view?.lifetime.abort(), [view])
-  const accessory = useMemo(() => folderAccessory(enter, view?.links, t), [enter, view, t])
+  const { getTriggerProps } = props.useContextMenu()
+  const rowMenu = useMemo(() => folderRowMenu(getTriggerProps, enter,
+    (path, kind) => openBackground(ctx.sidebarRight, sessionId, info, root, path, kind)),
+    [getTriggerProps, enter, ctx, sessionId, info, root])
+  const accessory = useMemo(() => folderAccessory(enter, view?.links, t,
+    path => rowMenu.getTriggerProps({ kind: 'directory', value: { sessionId, path } })),
+    [enter, view, t, rowMenu, sessionId])
   const target = { ...info, tab: {
     ...tab, signal: view?.lifetime.signal ?? tab.signal,
     navigation: { ...tab.navigation, params: { path: reveal } },
   } }
   const files = ctx.locale.bind('sidebarFiles')
   const renderFactorySlot = (slot, input, options) => props.renderFactorySlot(slot,
-    slot === navigator ? { ...input, directoryView: view, accessory } : input, options)
+    slot === navigator ? { ...input, directoryView: view, accessory, rowMenu } : input, options)
   // 原生工作区的选择器和独立浏览的订阅使用不同的 React hooks，随浏览根一起换实例。
   return <PathNavigation key={root} path={root} enter={enter} t={t} home={ctx.remote.$host?.home}>
     {edit => <Body {...props} {...view} t={files} useTabInfo={() => target}
@@ -91,13 +112,23 @@ export function installFolders(ctx) {
     const visibility = installHiddenFiles(scope, scope.locale.bind('sidebarFiles'))
     const t = scope.locale.bind(name)
     scope.slots.inject(actions, () => bindTree(scope.slots.hostFace().factoryOf(navigator)))
-    adaptPreview(scope, 'sidebar.right.pane.tab', '@deepseek-ai/dsh-client-ui-sidebar-files', Native =>
+    adaptPreview(scope, 'sidebar.right.pane.tab.title', filesId, Native =>
+      function FolderTitle(props) {
+        const info = props.useTabInfo()
+        const folder = parseFileAddress(info.tab.contentId)
+        if (!folder) return <Native {...props} />
+        const tab = { ...info.tab, title: workspaceTitleOf(folder.path) }
+        return <Native {...props} useTabInfo={() => ({ ...info, tab })} />
+      })
+    adaptPreview(scope, 'sidebar.right.pane.tab', filesId, Native =>
       function FilesPage(props) {
         const info = props.useTabInfo()
         const project = props.useSessions(list => selectSessionDirectory(list, props.sessionId))
-        if (!project) return <Native {...props} />
+        const folder = parseFileAddress(info.tab.contentId)
+        const directory = folder?.sessionId === props.sessionId ? folder.path : undefined
+        if (!project && !directory) return <Native {...props} />
         return <FolderPage key={JSON.stringify([info.tab.id, info.tab.navigation.revision, project])}
-          ctx={scope} props={props} info={info} initial={project} project={project}
+          ctx={scope} props={props} info={info} initial={directory ?? project} project={project} external={!!directory}
           visibility={visibility} t={t} Body={Native} />
       })
     adaptPreview(scope, 'sidebar.right.pane.tab', '@deepseek-ai/dsh-client-ui-sidebar-documentpreview', Native =>

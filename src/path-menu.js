@@ -1,5 +1,5 @@
 import { createContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-menu/src/client/trigger.ts'
-import { IconPluginPinwheelOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconPluginPinwheelOutlineRegular, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { namesDirectory } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/failure-line.ts'
 import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 import { fileAddressFor, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
@@ -7,11 +7,51 @@ import { nativePathActions } from './applications.jsx'
 import { openInstaller, pluginArchivePath } from './plugin-install.js'
 import { name } from './preferences.js'
 
+// 同一路径可能出现在多个标签、聊天和标题中。只有列表行捕获了所属页的导航操作。
+const enterFolder = new WeakMap()
+
+// 按下时阻止自动滚动。Linux 上选区粘贴由 mouseup 触发，单独取消 auxclick 仍会改写搜索框。
+function preventMiddleDefault(event) {
+  if (event.button === 1) event.preventDefault()
+}
+
+/** 只装饰 FileNavigator 为列表行生成的目标，保留原生文件类型、面板与键盘菜单绑定。 */
+export function folderRowMenu(trigger, enter, openInBackground) {
+  return {
+    getTriggerProps(target, ...args) {
+      const menu = trigger(target, ...args)
+      const { kind, value } = target
+      if (kind === 'directory') enterFolder.set(value, enter)
+      return {
+        ...menu,
+        onMouseDown: preventMiddleDefault,
+        onMouseUp: preventMiddleDefault,
+        onAuxClick(event) {
+          if (event.button !== 1) return
+          event.preventDefault()
+          event.stopPropagation()
+          if (event.buttons === 0) openInBackground(value.path, kind)
+        },
+      }
+    },
+  }
+}
+
 /** 注册目录操作。系统打开与预览页共用 Host 提供的桌面能力。 */
 function installFolderMenu(ctx) {
   const menus = ctx.contextMenus
   const t = ctx.locale.bind(name)
   const native = ctx.locale.bind('open-in-app')
+  const key = name + '.enter'
+  ctx.slots.inject('contextMenu.icon', () =>
+    ctx.slots.register({ name: 'contextMenu.icon', key }, IconRightUpOutlineRegular))
+  ctx.effect(() => menus.register({
+    id: key, target: 'directory', order: 80,
+    resolve(target) {
+      const enter = enterFolder.get(target)
+      return enter ? [{ id: 'enter', icon: { key }, label: t('drillDown'), run: () => enter(target.path) }] : []
+    },
+  }))
   ctx.effect(() => menus.register({
     id: name + '.browse', target: 'directory', order: 90,
     async resolve({ sessionId, path }, signal) {

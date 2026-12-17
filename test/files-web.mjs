@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { mkdir, rename, symlink, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 /** 用两个完全独立的目录模拟 WSL 项目与交付镜像。 */
 export async function prepareFiles(workspace, external) {
@@ -34,6 +34,54 @@ export function fileLinks(workspace, external) {
   ].join('\n\n')
 }
 
+/** 在同一列表连续打开两组重复目标，切换后验证两个目录标签没有共享导航历史。 */
+async function checkBackgroundTabs(page, folder, file, text) {
+  const tabs = page.locator('[data-dockkit-tab]:visible')
+  const selected = page.locator('[data-dockkit-tab][aria-selected="true"]:visible')
+  const source = await selected.getAttribute('data-dockkit-tab')
+  const count = await tabs.count()
+  const body = page.locator('[data-files-page]:visible')
+  const directory = body.locator('[data-files-path="' + folder + '"] > div > button[aria-expanded]')
+  const fileButton = body.locator('[data-files-path="' + join(folder, file) + '"] button')
+  const search = body.locator('[data-files-search]:visible')
+  const query = await search.isVisible() ? await search.inputValue() : undefined
+  const entries = [directory, fileButton, directory, fileButton]
+  for (const [index, entry] of entries.entries()) {
+    await entry.click({ button: 'middle' })
+    await tabs.nth(count + index).waitFor()
+    assert.equal(await tabs.count(), count + index + 1)
+    assert.equal(await selected.getAttribute('data-dockkit-tab'), source)
+    assert.equal(await directory.getAttribute('aria-expanded'), 'true')
+    if (query !== undefined) {
+      assert.equal(await search.inputValue(), query)
+      assert.ok(await search.evaluate(field => field.matches(':focus')))
+    }
+  }
+  const back = body.locator('[data-folder-action="back"]')
+  const first = tabs.nth(count)
+  for (const index of [count, count + 2]) {
+    const tab = tabs.nth(index)
+    assert.equal(await tab.textContent(), basename(folder))
+    await tab.click()
+    await body.locator('[data-files-root="' + folder + '"]').waitFor()
+    assert.equal(await back.isDisabled(), true)
+    if (index === count) {
+      await body.locator('[data-folder-action="up"]').click()
+      await body.locator('[data-files-root="' + dirname(folder) + '"]').waitFor()
+    }
+  }
+  await first.click()
+  await body.locator('[data-files-root="' + dirname(folder) + '"]').waitFor()
+  assert.equal(await back.isEnabled(), true)
+  for (const index of [count + 1, count + 3]) {
+    await tabs.nth(index).click()
+    await page.getByText(text, { exact: true }).first().waitFor()
+  }
+  await page.locator('[data-dockkit-tab="' + source + '"]:visible').click()
+  for (const _ of entries) await first.click({ button: 'middle' })
+  assert.equal(await tabs.count(), count)
+}
+
 export async function checkDirectories(page, workspace, external) {
   const chat = page.locator('[data-chat-flow]:visible')
   const target = chat.getByText('External folder', { exact: true }).first()
@@ -41,7 +89,9 @@ export async function checkDirectories(page, workspace, external) {
   await target.click({ button: 'right' })
   const menu = page.getByRole('menu')
   const sidebar = menu.getByText('Open in sidebar', { exact: true })
+  const drillDown = menu.getByText('Drill down', { exact: true })
   await sidebar.waitFor()
+  assert.equal(await drillDown.count(), 0)
   assert.equal(await sidebar.isEnabled(), true)
   await menu.getByText('Open folder', { exact: true }).waitFor()
   assert.equal(await menu.getByText('Download', { exact: true }).count(), 0)
@@ -51,6 +101,19 @@ export async function checkDirectories(page, workspace, external) {
   const pageBody = page.locator('[data-files-page]:visible')
   const action = key => pageBody.locator('[data-folder-action="' + key + '"]')
   const location = path => pageBody.locator('[data-files-root="' + path + '"]')
+  async function checkEnter(item, path) {
+    const selected = page.locator('[data-dockkit-tab][aria-selected="true"]:visible')
+    const source = await selected.getAttribute('data-dockkit-tab')
+    const tabs = page.locator('[data-dockkit-tab]:visible')
+    const count = await tabs.count()
+    await item.click({ button: 'right' })
+    await drillDown.click()
+    await location(path).waitFor()
+    assert.equal(await selected.getAttribute('data-dockkit-tab'), source)
+    assert.equal(await tabs.count(), count)
+    await action('back').click()
+    await location(dirname(path)).waitFor()
+  }
   const title = pageBody.locator('[data-path-label][data-files-path]')
   const step = path => page.locator('[data-folder-step="' + path + '"]:visible')
   const endpoint = new URL('/api/dsh-enhanced-files', page.url()).href
@@ -60,6 +123,7 @@ export async function checkDirectories(page, workspace, external) {
   await openButton.last().click()
   const [chosen] = await Promise.all([page.waitForRequest('**/open-in-app/open'), menu.getByText(/Visual Studio Code|VS Code/).first().click()])
   assert.deepEqual(chosen.postDataJSON(), { app: 'vscode', path: external })
+  await checkEnter(manual.getByText('manual', { exact: true }), join(external, 'manual'))
   await pageBody.locator('[data-files-search-toggle]').click()
   const externalInput = pageBody.locator('[data-files-search]')
   await externalInput.fill('intro.txt')
@@ -120,7 +184,11 @@ export async function checkDirectories(page, workspace, external) {
   await rename(moved, join(external, 'manual'))
   await refresh.click()
   await child.click()
-  await row(join(external, 'manual/intro.txt')).getByText('intro.txt', { exact: true }).click()
+  await intro.waitFor()
+  await checkBackgroundTabs(page, join(external, 'manual'), 'intro.txt', 'External directory sample')
+  // 切回后恢复上跳时的定位，目录已自动展开。
+  await manual.locator('button[aria-current="true"][aria-expanded="true"]').waitFor()
+  await intro.getByText('intro.txt', { exact: true }).click()
   await page.getByText('External directory sample', { exact: true }).first().waitFor()
   await page.locator('[data-textpreview-path]:visible').first().hover()
   await step(join(external, 'manual')).click()
@@ -203,6 +271,8 @@ export async function checkDirectories(page, workspace, external) {
   const results = page.locator('[data-files-view="search"]:visible')
   const match = results.getByText('inside.txt', { exact: true })
   await match.waitFor()
+  await checkBackgroundTabs(page, join(workspace, '.hidden/docs'), 'inside.txt', 'inside file')
+  await match.waitFor()
   assert.equal(await eye.count(), 1)
   await search.click()
   await eye.click()
@@ -211,6 +281,7 @@ export async function checkDirectories(page, workspace, external) {
   await match.waitFor()
   await search.click()
   assert.equal(await input.inputValue(), 'inside.txt')
+  await checkEnter(results.getByText('.hidden', { exact: true }), join(workspace, '.hidden'))
   await input.fill('')
   await search.click()
   await privateFile.waitFor()
@@ -230,7 +301,7 @@ export async function checkDirectories(page, workspace, external) {
     await page.keyboard.press('Escape')
     await menu.waitFor({ state: 'hidden' })
   }
-  console.log('通过跨项目导航、三级标题路径跳转、系统打开、搜索联动、隐藏项、访问失败及越界链接检查。')
+  console.log('通过目录深入、中键后台标签、跨项目导航、标题跳转、系统打开、搜索、隐藏项及越界链接检查。')
 }
 
 export async function checkPreview(page) {

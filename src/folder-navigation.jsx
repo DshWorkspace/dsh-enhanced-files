@@ -7,19 +7,21 @@ import css from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/FilesBody.m
 import { folderInput, folderSteps } from './path.js'
 import './folder-navigation.css'
 
-function Tool({ action, t, icon: Icon, disabled, onClick }) {
+function Tool({ action, t, icon: Icon, ...props }) {
   const label = t(action)
   return <Tooltip label={label} side="bottom" delayMs={500}>
     <button type={action === 'jump' ? 'submit' : 'button'} className={css.tool} data-folder-action={action}
-      aria-label={label} disabled={disabled} onClick={onClick}><Icon /></button>
+      aria-label={label} {...props}><Icon /></button>
   </Tooltip>
 }
 
 /** 树和搜索结果共用原生行尾插槽，保留目录行本身的展开与收起。 */
-export function folderAccessory(enter, links, t) {
+export function folderAccessory(enter, links, t, rowProps) {
   return function EnterFolder({ entry }) {
     if (entry.meta?.kind !== 'directory' && !links?.has(entry.path)) return null
-    return <Tool action="enter" t={t} icon={IconRightUpOutlineRegular} onClick={() => enter(entry.path)} />
+    // 跨根目录链接的名称不可展开，行尾按钮也提供相同的菜单和中键操作。
+    return <Tool action="enter" t={t} icon={IconRightUpOutlineRegular} {...rowProps(entry.path)}
+      onClick={() => enter(entry.path)} />
   }
 }
 
