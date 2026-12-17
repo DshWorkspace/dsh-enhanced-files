@@ -1,6 +1,10 @@
 {
   "name": "dsh-enhanced-files",
-  "version": "0.1.1",
+  "version": "0.1.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lingsamuel/dsh-enhanced-files.git"
+  },
   "description": "增强 DeepSeek Harness Web 目录浏览、文件打开方式、路径显示与 HTML 图片预览",
   "type": "module",
   "engines": {

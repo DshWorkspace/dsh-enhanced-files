@@ -239,8 +239,8 @@ try {
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), './.hidden/docs')
     await page.getByRole('button', { name: 'Plugins', exact: true }).click()
     await page.locator('[data-plugin-package="dsh-enhanced-files"]').getByText('Enhanced Files', { exact: true }).click()
-    await page.getByText(/Simplify paths is managing paths/).waitFor()
-    console.log('通过旧插件共存和复制简化路径去重检查。')
+    await page.getByText(/Simplify paths controls how paths are displayed and copied/).waitFor()
+    console.log('通过与「简化文件路径」共存和复制简化路径去重检查。')
   } else await checkPathSettings()
   assert.deepEqual(pageErrors, [])
 

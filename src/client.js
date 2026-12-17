@@ -69,7 +69,7 @@ function installPathLabels(ctx, config) {
   })
 }
 
-/** 旧插件仍在启动图中时保留其显示和复制行为，避免两个观察者反复改写同一文本。 */
+/** 「简化文件路径」在启动图中时沿用其显示和复制行为，避免两个观察者反复改写同一文本。 */
 export function apply(ctx, config) {
   ctx.effect(() => ctx.locale.register(name, dictionaries))
   const legacy = window.__DSH_BOOT__?.entries?.some(entry => entry.id === 'dsh-simplify-path')
