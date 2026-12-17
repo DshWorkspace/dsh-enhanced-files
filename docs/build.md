@@ -4,7 +4,7 @@
 
 本项目与 `dsh-simplify-path` 保留共同的 Git 历史，仓库、版本号、标签和 npm 包各自独立。GitHub Actions 在每次推送时运行同样的命令。分支推送上传 Nightly 包。推送与 `package.json` 版本匹配的 `v<版本>` 标签时，工作流把同一个包发布到 npm 和 GitHub Release。
 
-npm 通过 [Trusted Publishing](https://docs.npmjs.com/trusted-publishers/) 授权 `lingsamuel/dsh-enhanced-files` 的 `build.yml` 直接发布，无需长期令牌。仅首次建包时将 GitHub 仓库变量 `SKIP_NPM_PUBLISH` 设为 `true`，手动发布 GitHub Release 的安装包。完成绑定后删除该变量，后续标签自动发布。
+发版前通过 [Trusted Publishing](https://docs.npmjs.com/trusted-publishers/) 授权 `DshWorkspace/dsh-enhanced-files` 的 `build.yml` 直接发布，新绑定须在两天内完成首次发布，无需长期令牌。仅首次建包时将 GitHub 仓库变量 `SKIP_NPM_PUBLISH` 设为 `true`，手动发布 GitHub Release 的安装包。完成绑定后删除该变量，后续标签自动发布。
 
 ## 隔离浏览器验收
 
