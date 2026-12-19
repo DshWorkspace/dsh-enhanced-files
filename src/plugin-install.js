@@ -11,7 +11,7 @@ export async function pluginArchivePath(target, stat, signal) {
   if (archive.test(path) && folderSteps(path).some(step => /^dsh-/i.test(step.name))) return path
 }
 
-/** 仅在启用重装插件时查询当前来源。返回 true 表示文件菜单应展示原生安装向导。 */
+/** 右键操作直接发起安装或重装。返回 true 表示文件菜单应展示原生安装进度。 */
 export async function openInstaller(ctx, manager, path, signal) {
   const install = () => manager.hooks.pluginManager.getSnapshot().install
   const busy = () => {
@@ -27,7 +27,10 @@ export async function openInstaller(ctx, manager, path, signal) {
   // 不覆盖已有输入。重新显示后台任务时，openInstall 会恢复进度而非开始新任务。
   if (!install().open) {
     manager.openInstall()
-    if (install().phase === 'idle') manager.editInstallSpec(path)
+    if (install().phase === 'idle') {
+      manager.editInstallSpec(path)
+      manager.runInstall()
+    }
   }
   return true
 }

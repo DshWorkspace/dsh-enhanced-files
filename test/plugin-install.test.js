@@ -31,22 +31,43 @@ test('撤销安装权限后忽略刚返回的清单，不打开向导或提交�
   await click
 })
 
-function installer(install) {
+function installer(install, runInstall = assert.fail) {
   return {
     hooks: { pluginManager: { getSnapshot: () => ({ install }) } },
     openInstall() { install.open = true },
     editInstallSpec(path) { install.spec = path },
+    runInstall,
   }
 }
 
-test('未启用重装联动时原地预填来源，重复点击仍展示原有向导', async () => {
+test('未启用重装联动时直接提交来源，重复点击不覆盖或重复提交', async () => {
   const install = { open: false, phase: 'idle', spec: '' }
   const ctx = { pluginNavigation: { openList: assert.fail }, get: () => undefined }
-  const manager = installer(install)
+  const submitted = []
+  const manager = installer(install, () => submitted.push(install.spec))
   assert.equal(await openInstaller(ctx, manager, '/out/dsh-first.tgz'), true)
   assert.equal(await openInstaller(ctx, manager, '/out/dsh-other.tgz'), true)
   assert.equal(install.open, true)
   assert.equal(install.spec, '/out/dsh-first.tgz')
+  assert.deepEqual(submitted, ['/out/dsh-first.tgz'])
+})
+
+test('重装插件未接管新来源时直接提交，已接管时不再普通安装', async () => {
+  const installed = '/out/dsh-demo-1.0.tgz'
+  const next = '/out/dsh-demo-2.0.tgz'
+  const ctx = {
+    remote: { pluginManager: { listBundles: async () => ({ ok: true, value: [{ source: 'file:' + installed }] }) } },
+    get: () => ({ tryReinstall: (path, packages) => packages[0].source === 'file:' + path }),
+  }
+  const install = { open: false, phase: 'idle', spec: '' }
+  const submitted = []
+  const manager = installer(install, () => submitted.push(install.spec))
+  const { signal } = new AbortController()
+  assert.equal(await openInstaller(ctx, manager, installed, signal), undefined)
+  assert.equal(install.open, false)
+  assert.deepEqual(submitted, [])
+  assert.equal(await openInstaller(ctx, manager, next, signal), true)
+  assert.deepEqual(submitted, [next])
 })
 
 test('原生向导正在后台安装时只重新显示，保留已有的安装来源', async () => {

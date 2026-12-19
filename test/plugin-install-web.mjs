@@ -10,14 +10,14 @@ export async function prepareReinstall(project, workspace) {
   const sample = await import(pathToFileURL(join(root, 'test/fixture.mjs')))
   const archive = join(workspace, 'dsh-build', '测试 package.tar.gz')
   await sample.fixture(archive, 'first')
+  await sample.fixture(join(workspace, 'dsh-build', 'dsh-example-2.0.0.tgz'), 'third', { version: '2.0.0' })
   return { pack: join(root, 'artifacts', name + '-' + version + '.tgz'), sample, archive }
 }
 
-/** 只有显式打开向导并确认才安装新包，同路径替换直接展示重装进度。 */
+/** 右键后直接等待安装结果，保留原生的失败提示和启用选择。 */
 export async function checkPluginInstall(page, workspace, reinstall) {
   const chat = page.locator('[data-chat-flow]:visible')
   const dialog = page.locator('[role="dialog"][aria-modal="true"]')
-  const spec = dialog.getByRole('textbox', { name: 'Package name or address' })
   const originalChat = await chat.elementHandle()
   const checkInPlace = async () => {
     assert.equal(await originalChat.isVisible(), true, '右键安装应保留原会话')
@@ -28,16 +28,13 @@ export async function checkPluginInstall(page, workspace, reinstall) {
     await page.getByRole('menu').getByText('Install as plugin', { exact: true }).click()
   }
   await install(chat.getByText('Plugin archive', { exact: true }))
-  assert.equal(await spec.inputValue(), join(workspace, 'dsh-demo.tgz'))
-  await checkInPlace()
-  await spec.fill(join(workspace, 'dsh-missing.tgz'))
-  await dialog.getByRole('button', { name: 'Install', exact: true }).click()
-  await dialog.getByRole('alert').filter({ hasText: 'The path does not exist' }).waitFor()
+  await dialog.locator('[data-install-phase="failed"]').getByText(join(workspace, 'dsh-demo.tgz'), { exact: true }).waitFor()
+  await dialog.getByRole('button', { name: 'Retry', exact: true }).waitFor()
   await checkInPlace()
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'hidden' })
   await checkInPlace()
-  console.log('通过聊天菜单原地打开向导、预填路径、Host 拒绝无效来源和取消安装。')
+  console.log('通过聊天菜单直接提交安装、原地展示损坏包的失败结果和重试入口。')
   if (!reinstall) return
 
   const { sample, archive } = reinstall
@@ -53,9 +50,8 @@ export async function checkPluginInstall(page, workspace, reinstall) {
     assert.equal(await file.isVisible(), true)
   }
   await install(file)
-  assert.equal(await spec.inputValue(), archive)
+  await dialog.getByText('Version 1.0.0', { exact: true }).waitFor()
   await checkInPlace()
-  await dialog.getByRole('button', { name: 'Install', exact: true }).click()
   await dialog.getByRole('button', { name: 'Enable now' }).click()
   await check('first')
   await sample.fixture(archive, 'second')
@@ -63,5 +59,9 @@ export async function checkPluginInstall(page, workspace, reinstall) {
   await dialog.getByText('Reinstalled', { exact: true }).waitFor()
   await dialog.getByRole('button', { name: 'Done' }).click()
   await check('second')
-  console.log('通过文件树 .tar.gz 安装、启用和同路径同版本重装，Host 与客户端内容均已替换。')
+  await install(files.getByText('dsh-example-2.0.0.tgz', { exact: true }))
+  await dialog.getByText('Version 2.0.0', { exact: true }).waitFor()
+  await dialog.getByRole('button', { name: 'Enable now' }).click()
+  await check('third')
+  console.log('通过文件树直接安装、同路径同版本重装和不同路径升级，Host 与客户端内容均已替换。')
 }

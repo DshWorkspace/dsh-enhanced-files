@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { delimiter, dirname, join, relative, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -135,7 +135,7 @@ let page
 try {
   await seedWorkspaces()
   await prepareFiles(alpha, external)
-  await copyFile(pack, join(alpha, 'dsh-demo.tgz'))
+  await writeFile(join(alpha, 'dsh-demo.tgz'), 'invalid archive')
   await mkdir(join(alpha, 'dsh-folder.tgz'))
   const reinstall = process.env.REINSTALL_PROJECT && await prepareReinstall(process.env.REINSTALL_PROJECT, alpha)
   await mkdir(join(home, 'tmp'))
