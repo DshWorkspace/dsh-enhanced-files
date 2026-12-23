@@ -28,6 +28,8 @@ export function fileLinks(workspace, external) {
     '[Local folder](' + workspace + '/.hidden/docs)',
     '[Workspace root](' + workspace + ')',
     '[Preview HTML](' + workspace + '/nested/preview.html)',
+    '[Preview README](' + workspace + '/README.md)',
+    '[Preview guide](' + workspace + '/nested/guide%20%231.md)',
     '[Portable archive](' + workspace + '/test.zip)',
     '[Plugin archive](' + workspace + '/dsh-demo.tgz)',
     '[Archive folder](' + workspace + '/dsh-folder.tgz)',

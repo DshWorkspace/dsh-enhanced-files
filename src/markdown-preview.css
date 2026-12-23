@@ -1,0 +1,21 @@
+/* 原生 Markdown 图片独占一行，HTML 徽章和标题图标保留行内排版。 */
+[data-enhanced-markdown] img[data-markdown-image] {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+  border-radius: 0;
+  background: transparent;
+}
+
+[data-enhanced-markdown] p:has(> [data-markdown-center]) {
+  text-align: center;
+}
+
+/* 标题和单元格内的 HTML 换行在 Markdown 解析后才成为换行字符。 */
+[data-enhanced-markdown] [data-document-markdown] :is(th, td, h1, h2, h3, h4, h5, h6) {
+  white-space: pre-line;
+}
+
+[data-enhanced-markdown] :is([data-markdown-anchor], [data-markdown-center]) {
+  display: none;
+}

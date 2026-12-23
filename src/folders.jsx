@@ -13,6 +13,7 @@ import { HiddenToggle, installHiddenFiles } from './hidden-files.jsx'
 import { folderView } from './folder-view.js'
 import { historyFor, remember, visit } from './folder-history.js'
 import { folderAccessory, FolderTools, PathNavigation } from './folder-navigation.jsx'
+import { markdownSlots } from './markdown-preview.jsx'
 
 const actions = 'sidebar.right.tab.files.actions'
 const navigator = 'sidebar.files.navigator'
@@ -44,13 +45,14 @@ function bindTree(entry) {
 }
 
 /** 用目录资源地址区分独立标签和每个面板唯一的「文件」页，保留原生文件预览的类型选择。 */
-function openBackground(sidebar, sessionId, { panel, tab }, root, path, kind) {
+function openBackground(sidebar, sessionId, { panel, tab }, root, path, kind, params) {
   // 浮窗只能容纳一个标签，新增内容落到侧栏，同时保留侧栏原来的选中项。
   const docked = panel.isFloating ? sidebar.commandTarget(null) : undefined
   sidebar.openResourceIn(sessionId, fileAddressFor(sessionId, root, path), {
     kind: kind === 'directory' ? 'files' : undefined,
     paneId: panel.isFloating ? docked?.paneId : panel.id,
     revealIfOpened: false,
+    params,
   })
   // DSH 打开资源时会选中它。在同一次鼠标事件中同步恢复，避免卸载当前目录和搜索。
   if (docked?.tabId) sidebar.focus(docked.tabId)
@@ -138,11 +140,14 @@ export function installFolders(ctx) {
         const meta = props.useResource(tab.contentId)
         const cwd = props.useSessions(list => selectSessionDirectory(list, props.sessionId))
         const file = hostFileOf(tab.contentId)
-        if (!scope.sidebarRightTabs.get('files') || file.sessionId !== props.sessionId) return <Native {...props} />
+        if (file.sessionId !== props.sessionId) return <Native {...props} />
         const root = meta.value?.absolutePath ?? resolveWorkspacePath(cwd, file.path)
+        const renderSlot = markdownSlots(scope, props, info, root, (path, params) =>
+          openBackground(scope.sidebarRight, props.sessionId, info, cwd, path, undefined, params))
+        if (!scope.sidebarRightTabs.get('files')) return <Native {...props} renderSlot={renderSlot} />
         if (!namesDirectory(meta.failure)) return <PathNavigation path={root} file t={t}
           enter={browsePath => tab.actions.openTab('files', { params: { browsePath } })}>
-          {() => <Native {...props} />}
+          {() => <Native {...props} renderSlot={renderSlot} />}
         </PathNavigation>
         if (revealableDirectory(file, props.sessionId, cwd)) return <Native {...props} />
         if (cwd && treeRootOf(cwd) === treeRootOf(root)) return <WorkspaceRoot tab={tab} />

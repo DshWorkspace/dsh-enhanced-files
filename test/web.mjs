@@ -14,6 +14,7 @@ import pkg from '../package.json' with { type: 'json' }
 import { prepareFiles, fileLinks, checkDirectories, checkPreview, checkApplications } from './files-web.mjs'
 import { startCodexFixture, verifyCodexTurnChanges } from './codex-fixture.mjs'
 import { prepareReinstall, checkPluginInstall } from './plugin-install-web.mjs'
+import { prepareMarkdown, checkMarkdown, checkFirefoxMarkdown } from './markdown-web.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const runtime = join(root, '.runtime')
@@ -135,6 +136,7 @@ let page
 try {
   await seedWorkspaces()
   await prepareFiles(alpha, external)
+  await prepareMarkdown(root, alpha)
   await writeFile(join(alpha, 'dsh-demo.tgz'), 'invalid archive')
   await mkdir(join(alpha, 'dsh-folder.tgz'))
   const reinstall = process.env.REINSTALL_PROJECT && await prepareReinstall(process.env.REINSTALL_PROJECT, alpha)
@@ -159,7 +161,8 @@ try {
   if (reinstall) packages.push(reinstall.pack)
   if (process.env.LEGACY_PACK) packages.push(resolve(process.env.LEGACY_PACK))
   const installed = await command(dsh, ['plugin', '--profile', 'web', 'add', ...packages], {
-    cwd: root, env: environment, timeout: 180_000,
+    // Codex 夹具只回放本地 RPC。明确跳过依赖脚本，pnpm 11 不再因 protobufjs 未获构建授权而中止。
+    cwd: root, env: codex ? { ...environment, pnpm_config_ignore_scripts: 'true' } : environment, timeout: 180_000,
   })
   logs.push(installed.stdout, installed.stderr)
   if (process.env.STATIC_HTML) {
@@ -205,6 +208,7 @@ try {
     codexUrl.searchParams.set('mode', 'codex')
     await page.goto(codexUrl.href)
     const checkCodexFiles = async () => {
+      await checkMarkdown(page)
       await checkDirectories(page, alpha, external)
       await checkPluginInstall(page, alpha)
     }
@@ -233,6 +237,8 @@ try {
   await draft.pressSequentially('Show the path fixtures')
   await send.click()
   await chat.getByText('Fixture response complete.', { exact: true }).waitFor()
+  await checkMarkdown(page, true)
+  if (process.env.FIREFOX_BIN) await checkFirefoxMarkdown(url, runtime)
   await checkDirectories(page, alpha, external)
   await checkPreview(page)
   await checkApplications(page)
@@ -454,6 +460,10 @@ try {
     await page.getByRole('switch', { name: 'Enable Enhanced Files', checked: false, exact: true }).waitFor()
     await alphaSession.click()
     await chat.getByRole('button', { name: `${textFile}:42`, exact: true }).nth(1).waitFor()
+    await chat.getByText('Preview README', { exact: true }).first().click()
+    const readme = page.locator('[data-document-markdown]:visible')
+    await readme.locator('h1').filter({ hasText: '<img src=' }).waitFor()
+    assert.equal(await readme.getByRole('button', { name: '安装与使用' }).count(), 0)
     await filesTab.click()
     await files.getByText('changes.txt', { exact: true }).waitFor()
     await openSearch()

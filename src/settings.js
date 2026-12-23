@@ -6,6 +6,7 @@ import row from '@deepseek-ai/dsh-client-ui-theme/src/client/FontSizeRow.module.
 
 export const dictionaries = {
   zh: {
+    anchorMissing: '未找到文档中的锚点',
     back: '后退', forward: '前进', up: '上一级', project: '回到项目', enter: '进入此目录', drillDown: '深入',
     address: '输入目录路径', jump: '跳转到目录', searchFailed: '搜索未完成，请缩小搜索范围后重试。',
     simplifyPaths: '简化路径', openFolder: '打开文件夹', denied: '无法读取该目录，请检查目录是否存在及主机访问权限。',
@@ -21,6 +22,7 @@ export const dictionaries = {
     saveFailed: '无法保存路径显示设置',
   },
   en: {
+    anchorMissing: 'Anchor not found in this document',
     back: 'Back', forward: 'Forward', up: 'Up one level', project: 'Back to project', enter: 'Enter folder', drillDown: 'Drill down',
     address: 'Enter folder path', jump: 'Go to folder', searchFailed: 'Search failed. Try a smaller folder.',
     simplifyPaths: 'Simplify paths', openFolder: 'Open folder', denied: 'Cannot read the folder. Check its location and host permissions.',

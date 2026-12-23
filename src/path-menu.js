@@ -17,6 +17,20 @@ function preventMiddleDefault(event) {
   if (event.button === 1) event.preventDefault()
 }
 
+/** 文件列表和 Markdown 链接共用中键操作，保留键盘和右键菜单绑定。 */
+export function middleClick(open) {
+  return {
+    onMouseDown: preventMiddleDefault,
+    onMouseUp: preventMiddleDefault,
+    onAuxClick(event) {
+      if (event.button !== 1) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (event.buttons === 0) open()
+    },
+  }
+}
+
 /** 只装饰 FileNavigator 为列表行生成的目标，保留原生文件类型、面板与键盘菜单绑定。 */
 export function folderRowMenu(trigger, enter, openInBackground) {
   return {
@@ -24,17 +38,7 @@ export function folderRowMenu(trigger, enter, openInBackground) {
       const menu = trigger(target, ...args)
       const { kind, value } = target
       if (kind === 'directory') enterFolder.set(value, enter)
-      return {
-        ...menu,
-        onMouseDown: preventMiddleDefault,
-        onMouseUp: preventMiddleDefault,
-        onAuxClick(event) {
-          if (event.button !== 1) return
-          event.preventDefault()
-          event.stopPropagation()
-          if (event.buttons === 0) openInBackground(value.path, kind)
-        },
-      }
+      return { ...menu, ...middleClick(() => openInBackground(value.path, kind)) }
     },
   }
 }

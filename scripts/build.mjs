@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 
 // 与 DSH 自带的客户端插件一样，发布可由 ModuleLoader 实例化的工厂。
 const client = await build({
-  write: false, jsx: 'automatic',
+  write: false, jsx: 'automatic', metafile: true,
   absWorkingDir: root,
   entryPoints: ['src/client.js'],
   outfile: 'dist/client.js',
@@ -29,6 +29,13 @@ const client = await build({
         loader: 'tsx',
       }))
     },
+  }, {
+    // 运行时使用宿主的 React 组件，构建时只引入 Markdown 路径和语法辅助函数。
+    name: 'dsh-primitives',
+    setup(builder) {
+      builder.onResolve({ filter: /^@deepseek-ai\/dsh-client-ui-primitives\/src\// }, ({ path }) =>
+        ({ path: fileURLToPath(import.meta.resolve(path)) }))
+    },
   }],
   format: 'cjs',
   external: pkg.dsh.client.external,
@@ -43,10 +50,18 @@ const meta = css ? `, meta: () => ({ stylesheets: { 'client.css': { text: () => 
 await mkdir(dirname(entry.path), { recursive: true })
 await writeFile(entry.path, entry.text.trimEnd() + meta + ' });\n')
 
-const bundled = Object.keys(pkg.devDependencies).filter(name => name.startsWith('@deepseek-ai/'))
-bundled.push('parse5', 'entities', '@deepseek-ai/dsh-typert-protocol', '@deepseek-ai/dsh-error', '@deepseek-ai/dsh-official-bundles', 'fuzzysort')
-const notices = await Promise.all(bundled.map(async name => {
-  const directory = join(root, 'node_modules', name)
-  return `${name}\n\n${await readFile(join(directory, 'LICENSE'), 'utf8')}`
+// Markdown 的语法扩展带入多级依赖，按实际构建输入收集随包声明。
+const bundled = new Set()
+for (const output of Object.values(client.metafile.outputs)) {
+  for (const [input, { bytesInOutput }] of Object.entries(output.inputs)) {
+    const directory = input.match(/^.*node_modules\/(?:@[^/]+\/)?[^/]+/)?.[0]
+    if (directory && bytesInOutput) bundled.add(directory)
+  }
+}
+const notices = await Promise.all([...bundled].sort().map(async path => {
+  const directory = join(root, path)
+  const license = (await readdir(directory)).find(file => /^licen[sc]e(\.md|\.txt)?$/i.test(file))
+  if (!license) throw new Error('缺少许可文件 ' + path)
+  return `${path.split('node_modules/').at(-1)}\n\n${await readFile(join(directory, license), 'utf8')}`
 }))
 await writeFile(join(root, 'dist', 'THIRD-PARTY-LICENSES.txt'), notices.join('\n'))
