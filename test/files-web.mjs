@@ -16,7 +16,9 @@ export async function prepareFiles(workspace, external) {
   await symlink('新名字.mp4', join(workspace, 'nested', '旧名字.mp4'))
   await symlink('nested/旧名字.mp4', join(workspace, 'alias.mp4'))
   await symlink('missing.mp4', join(workspace, 'broken.mp4'))
-  await symlink(join(external, 'manual', 'intro.txt'), join(workspace, 'outside.txt'))
+  await writeFile(join(external, '归档.mp4'), 'external video fixture')
+  await symlink(join(external, '归档.mp4'), join(workspace, 'nested', '历史版本.mp4'))
+  await symlink(join(workspace, 'alias.mp4'), join(external, 'linked.mp4'))
   await writeFile(join(workspace, 'icon file.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="10"><circle r="5"/></svg>')
   await writeFile(join(workspace, 'invalid.svg'), 'ordinary text')
   await writeFile(join(workspace, 'nested', 'preview.html'), [
@@ -38,7 +40,7 @@ export function fileLinks(workspace, external) {
     '[Portable archive](' + workspace + '/test.zip)',
     '[Old video](nested/旧名字.mp4)',
     '[Missing video](' + workspace + '/broken.mp4)',
-    '[Outside link](' + workspace + '/outside.txt)',
+    '[Archived video](nested/历史版本.mp4)',
     '[Plugin archive](' + workspace + '/dsh-demo.tgz)',
     '[Archive folder](' + workspace + '/dsh-folder.tgz)',
   ].join('\n\n')
@@ -166,10 +168,11 @@ export async function checkDirectories(page, workspace, external) {
   assert.equal((await page.request.post(endpoint, { data })).status(), 403)
   const searchOptions = { query: 'intro.txt', includeHidden: false, respectGitignore: true, excludedPaths: [] }
   assert.equal((await page.request.post(endpoint, { data: { ...data, search: searchOptions } })).status(), 403)
-  for (const search of [undefined, searchOptions]) {
+  for (const body of [{ root: external, path: external }, { root: external, path: external, search: searchOptions },
+    { path: join(external, 'linked.mp4'), fileLink: true }]) {
     const guest = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ root: external, path: external, search }) })
-    assert.ok([401, 403].includes(guest.status), '匿名目录请求应被拒绝，实际 ' + guest.status)
+      body: JSON.stringify(body) })
+    assert.ok([401, 403].includes(guest.status), '匿名文件或目录请求应被拒绝，实际 ' + guest.status)
   }
   assert.equal(await row(join(external, 'escape')).getAttribute('data-files-entry'), 'other')
   await row(join(external, 'escape')).locator('[data-folder-action="enter"]').click()
@@ -231,7 +234,7 @@ export async function checkDirectories(page, workspace, external) {
     { path: join(external, 'manual') },
     { path: join(external, 'manual'), action: 'reveal' },
   ])
-  await checkFileLinks(page, workspace, rpc, launches)
+  await checkFileLinks(page, workspace, external, rpc, launches)
   await page.unroute(rpc, opened)
   const root = chat.getByText('Workspace root', { exact: true }).first()
   await root.click()
@@ -316,7 +319,7 @@ export async function checkDirectories(page, workspace, external) {
 }
 
 /** 真实链接通过 DSH 校验，桌面操作只核对浏览器送出的目标，不运行播放器。 */
-async function checkFileLinks(page, workspace, rpc, launches) {
+async function checkFileLinks(page, workspace, external, rpc, launches) {
   const chat = page.locator('[data-chat-flow]:visible')
   const link = label => chat.getByText(label, { exact: true }).first()
   const menu = page.getByRole('menu')
@@ -338,24 +341,25 @@ async function checkFileLinks(page, workspace, rpc, launches) {
     } else await page.keyboard.press('Escape')
     await menu.waitFor({ state: 'hidden' })
   }
+  const archive = join(external, '归档.mp4')
+  await checkMenu(link('Archived video'), 'Open in default application', { path: archive })
+  const tree = page.locator('[data-files-page]:visible')
+  await checkMenu(tree.getByText('linked.mp4', { exact: true }), 'Open in default application', { path })
   await checkMenu(link('Old video'), 'Open in default application', { path })
-  await link('Old video').click()
+  await link('Archived video').click()
   await page.locator('[data-textpreview-unsupported]:visible').waitFor()
-  const title = page.locator('[data-textpreview-path]:visible').filter({ hasText: '旧名字.mp4' })
-  await checkMenu(title, 'Show in folder', { path, action: 'reveal' })
+  const title = page.locator('[data-textpreview-path]:visible').filter({ hasText: '历史版本.mp4' })
+  await checkMenu(title, 'Show in folder', { path: archive, action: 'reveal' })
   await link('Workspace root').click()
-  const alias = page.locator('[data-files-page]:visible').getByText('alias.mp4', { exact: true })
-  await checkMenu(alias, 'Open in default application', { path })
+  await checkMenu(tree.getByText('alias.mp4', { exact: true }), 'Open in default application', { path })
   await page.unroute(apps, unavailable)
-  for (const label of ['Missing video', 'Outside link']) {
-    await link(label).click({ button: 'right' })
-    const open = option('Open in default application')
-    await open.waitFor()
-    assert.equal(await open.isEnabled(), false, label)
-    assert.equal(await option('Open in sidebar').isEnabled(), false, label)
-    await page.keyboard.press('Escape')
-  }
-  console.log('通过聊天链接、无法预览标题和文件树的符号链接菜单检查。')
+  await link('Missing video').click({ button: 'right' })
+  const open = option('Open in default application')
+  await open.waitFor()
+  assert.equal(await open.isEnabled(), false)
+  assert.equal(await option('Open in sidebar').isEnabled(), false)
+  await page.keyboard.press('Escape')
+  console.log('通过聊天、无法预览标题和内外目录文件树的跨目录符号链接菜单检查。')
 }
 
 export async function checkPreview(page) {

@@ -3,7 +3,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { IconPluginPinwheelOutlineRegular, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { namesDirectory } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/failure-line.ts'
 import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
-import { fileAddressFor, pathPartsOf, relativePathUnder, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
+import { fileAddressFor, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import { nativePathActions } from './applications.jsx'
 import { requestDirectory } from './folder-view.js'
 import { openInstaller, pluginArchivePath } from './plugin-install.js'
@@ -12,7 +12,6 @@ import { name } from './preferences.js'
 
 // 同一路径可能出现在多个标签、聊天和标题中。只有列表行捕获了所属页的导航操作。
 const enterFolder = new WeakMap()
-const fileRoots = new WeakMap()
 
 // 按下时阻止自动滚动。Linux 上选区粘贴由 mouseup 触发，单独取消 auxclick 仍会改写搜索框。
 function preventMiddleDefault(event) {
@@ -34,24 +33,22 @@ export function middleClick(open) {
 }
 
 /** 只装饰 FileNavigator 为列表行生成的目标，保留原生文件类型、面板与键盘菜单绑定。 */
-export function folderRowMenu(trigger, root, enter, openInBackground) {
+export function folderRowMenu(trigger, enter, openInBackground) {
   return {
     getTriggerProps(target, ...args) {
       const menu = trigger(target, ...args)
       const { kind, value } = target
       if (kind === 'directory') enterFolder.set(value, enter)
-      else if (kind === 'file') fileRoots.set(value, root)
       return { ...menu, ...middleClick(() => openInBackground(value.path, kind)) }
     },
   }
 }
 
-// 树节点沿用所在页的浏览根。项目外的独立链接没有浏览页，只在链接所在目录内解析。
+// 只解析本次手势选中的链接，目标可能位于另一个工作区或盘符。
 async function resolveFileLink(ctx, target, signal) {
   const cwd = sessionDirectory(ctx.sessions, target.sessionId)
   const path = resolveWorkspacePath(cwd, target.path)
-  const root = fileRoots.get(target) ?? (cwd && relativePathUnder(cwd, path) !== undefined ? cwd : pathPartsOf(path).directory)
-  const { value } = await requestDirectory({ root, path, fileLink: true }, signal)
+  const { value } = await requestDirectory({ path, fileLink: true }, signal)
   return value?.absolutePath
 }
 

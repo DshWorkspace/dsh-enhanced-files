@@ -72,7 +72,7 @@ function FolderPage({ ctx, initial, project, info, props, visibility, external, 
     [ctx, local, root, sessionId, visibility, t])
   useEffect(() => () => view?.lifetime.abort(), [view])
   const { getTriggerProps } = props.useContextMenu()
-  const rowMenu = useMemo(() => folderRowMenu(getTriggerProps, root, enter,
+  const rowMenu = useMemo(() => folderRowMenu(getTriggerProps, enter,
     (path, kind) => openBackground(ctx.sidebarRight, sessionId, info, root, path, kind)),
     [getTriggerProps, enter, ctx, sessionId, info, root])
   const accessory = useMemo(() => folderAccessory(enter, view?.links, t,
