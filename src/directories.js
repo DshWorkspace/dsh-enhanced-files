@@ -10,7 +10,7 @@ export function directoryRoute(ctx) {
     path: endpoint, methods: ['POST'], requestBody: 'buffered',
     async fetch(request) {
       if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') return new Response(null, { status: 415 })
-      const { root, path, search } = await request.json().catch(() => null) ?? {}
+      const { root, path, search, fileLink } = await request.json().catch(() => null) ?? {}
       if (![root, path].every(value => typeof value === 'string' && isAbsolute(value))) return new Response(null, { status: 400 })
       const { signal } = request
       const { fs } = ctx
@@ -18,6 +18,13 @@ export function directoryRoute(ctx) {
         const base = await fs.resolve(root, { signal })
         const target = root === path ? base : await fs.resolve(path, { signal })
         if (!fs.contains(base, target)) return new Response(null, { status: 403 })
+        if (fileLink === true) {
+          // 仅返回本次右键选中的普通文件目标。原生菜单仍要自行校验并读取该路径。
+          if ((await fs.lstat(path, {}, signal))?.type !== 'symlink' || (await fs.stat(target, signal))?.type !== 'file') {
+            return new Response(null, { status: 404 })
+          }
+          return Response.json({ absolutePath: fs.processPath(target) }, { headers })
+        }
         if (search !== undefined) {
           // 仅在本次所有者请求中指定搜索根。复用 Host 的取消、忽略规则和搜索预算，
           // 不注册工作区，也不改动通过会话 ID 解析工作区的 Remote 接口。

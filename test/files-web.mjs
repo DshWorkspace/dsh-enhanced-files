@@ -12,6 +12,11 @@ export async function prepareFiles(workspace, external) {
   await writeFile(join(workspace, '.private.txt'), 'hidden file')
   await writeFile(join(workspace, '.hidden', 'docs', 'inside.txt'), 'inside file')
   await writeFile(join(workspace, 'test.zip'), new Uint8Array([80, 75, 3, 4, 0, 81]))
+  await writeFile(join(workspace, 'nested', '新名字.mp4'), 'video fixture')
+  await symlink('新名字.mp4', join(workspace, 'nested', '旧名字.mp4'))
+  await symlink('nested/旧名字.mp4', join(workspace, 'alias.mp4'))
+  await symlink('missing.mp4', join(workspace, 'broken.mp4'))
+  await symlink(join(external, 'manual', 'intro.txt'), join(workspace, 'outside.txt'))
   await writeFile(join(workspace, 'icon file.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="10"><circle r="5"/></svg>')
   await writeFile(join(workspace, 'invalid.svg'), 'ordinary text')
   await writeFile(join(workspace, 'nested', 'preview.html'), [
@@ -31,6 +36,9 @@ export function fileLinks(workspace, external) {
     '[Preview README](' + workspace + '/README.md)',
     '[Preview guide](' + workspace + '/nested/guide%20%231.md)',
     '[Portable archive](' + workspace + '/test.zip)',
+    '[Old video](nested/旧名字.mp4)',
+    '[Missing video](' + workspace + '/broken.mp4)',
+    '[Outside link](' + workspace + '/outside.txt)',
     '[Plugin archive](' + workspace + '/dsh-demo.tgz)',
     '[Archive folder](' + workspace + '/dsh-folder.tgz)',
   ].join('\n\n')
@@ -219,11 +227,12 @@ export async function checkDirectories(page, workspace, external) {
     await Promise.all([page.waitForRequest(rpc), option.click()])
     await menu.waitFor({ state: 'hidden' })
   }
-  await page.unroute(rpc, opened)
   if (launches.length) assert.deepEqual(launches, [
     { path: join(external, 'manual') },
     { path: join(external, 'manual'), action: 'reveal' },
   ])
+  await checkFileLinks(page, workspace, rpc, launches)
+  await page.unroute(rpc, opened)
   const root = chat.getByText('Workspace root', { exact: true }).first()
   await root.click()
   const privateFile = row(join(workspace, '.private.txt'))
@@ -304,6 +313,49 @@ export async function checkDirectories(page, workspace, external) {
     await menu.waitFor({ state: 'hidden' })
   }
   console.log('通过目录深入、中键后台标签、跨项目导航、标题跳转、系统打开、搜索、隐藏项及越界链接检查。')
+}
+
+/** 真实链接通过 DSH 校验，桌面操作只核对浏览器送出的目标，不运行播放器。 */
+async function checkFileLinks(page, workspace, rpc, launches) {
+  const chat = page.locator('[data-chat-flow]:visible')
+  const link = label => chat.getByText(label, { exact: true }).first()
+  const menu = page.getByRole('menu')
+  const option = label => menu.getByText(label, { exact: true })
+  const path = join(workspace, 'nested', '新名字.mp4')
+  const desktop = launches.length > 0
+  const apps = '**/api/desktopFiles/applications'
+  const unavailable = route => route.abort()
+  await page.route(apps, unavailable)
+  async function checkMenu(item, label, expected) {
+    await item.click({ button: 'right' })
+    const action = option(label)
+    await action.waitFor()
+    assert.equal(await option('Open in sidebar').isEnabled(), true, '文件符号链接应显示可用的原生文件操作')
+    assert.equal(await action.isEnabled(), desktop)
+    if (desktop) {
+      await Promise.all([page.waitForRequest(rpc), action.click()])
+      assert.deepEqual(launches.at(-1), expected)
+    } else await page.keyboard.press('Escape')
+    await menu.waitFor({ state: 'hidden' })
+  }
+  await checkMenu(link('Old video'), 'Open in default application', { path })
+  await link('Old video').click()
+  await page.locator('[data-textpreview-unsupported]:visible').waitFor()
+  const title = page.locator('[data-textpreview-path]:visible').filter({ hasText: '旧名字.mp4' })
+  await checkMenu(title, 'Show in folder', { path, action: 'reveal' })
+  await link('Workspace root').click()
+  const alias = page.locator('[data-files-page]:visible').getByText('alias.mp4', { exact: true })
+  await checkMenu(alias, 'Open in default application', { path })
+  await page.unroute(apps, unavailable)
+  for (const label of ['Missing video', 'Outside link']) {
+    await link(label).click({ button: 'right' })
+    const open = option('Open in default application')
+    await open.waitFor()
+    assert.equal(await open.isEnabled(), false, label)
+    assert.equal(await option('Open in sidebar').isEnabled(), false, label)
+    await page.keyboard.press('Escape')
+  }
+  console.log('通过聊天链接、无法预览标题和文件树的符号链接菜单检查。')
 }
 
 export async function checkPreview(page) {

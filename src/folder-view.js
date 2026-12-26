@@ -13,6 +13,15 @@ function useSource(source) {
   return useSyncExternalStore(source.subscribe, source.getSnapshot)
 }
 
+/** 目录浏览和手动解析文件链接共用所有者路由，取消和拒绝都不返回可操作的目标。 */
+export async function requestDirectory(body, signal) {
+  const response = await fetch(endpoint.slice(1), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, signal, body: JSON.stringify(body),
+  }).catch(() => null)
+  const value = response?.ok ? await response.json().catch(() => null) : null
+  return { status: response?.status, value }
+}
+
 /** 给当前目录单独绑定 DSH 的列表、搜索和取消逻辑。浏览根只存在于这一页。 */
 export function folderView(ctx, sessionId, root, visibility, t) {
   const store = createFilesStore().create(sessionId)
@@ -20,14 +29,10 @@ export function folderView(ctx, sessionId, root, visibility, t) {
   shareVisibility(preferences, visibility)
   const links = new Set()
   async function read(path, signal, search) {
-    const response = await fetch(endpoint.slice(1), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
-      body: JSON.stringify({ root, path, search }),
-    }).catch(() => null)
-    const value = response?.ok ? await response.json().catch(() => null) : null
+    const { status, value } = await requestDirectory({ root, path, search }, signal)
     if (!value) return { ok: false, error: {
-      code: response?.status === 404 ? 'workspace-file/not-found' : 'denied',
-      message: t(response?.status === 503 ? 'searchFailed' : 'denied'),
+      code: status === 404 ? 'workspace-file/not-found' : 'denied',
+      message: t(status === 503 ? 'searchFailed' : 'denied'),
     } }
     if (!search && !signal.aborted) {
       for (const entry of value.entries) {

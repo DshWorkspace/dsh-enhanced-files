@@ -3,14 +3,16 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { IconPluginPinwheelOutlineRegular, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { namesDirectory } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/failure-line.ts'
 import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
-import { fileAddressFor, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
+import { fileAddressFor, pathPartsOf, relativePathUnder, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import { nativePathActions } from './applications.jsx'
+import { requestDirectory } from './folder-view.js'
 import { openInstaller, pluginArchivePath } from './plugin-install.js'
 import { FileInstaller } from './file-installer.jsx'
 import { name } from './preferences.js'
 
 // 同一路径可能出现在多个标签、聊天和标题中。只有列表行捕获了所属页的导航操作。
 const enterFolder = new WeakMap()
+const fileRoots = new WeakMap()
 
 // 按下时阻止自动滚动。Linux 上选区粘贴由 mouseup 触发，单独取消 auxclick 仍会改写搜索框。
 function preventMiddleDefault(event) {
@@ -32,15 +34,25 @@ export function middleClick(open) {
 }
 
 /** 只装饰 FileNavigator 为列表行生成的目标，保留原生文件类型、面板与键盘菜单绑定。 */
-export function folderRowMenu(trigger, enter, openInBackground) {
+export function folderRowMenu(trigger, root, enter, openInBackground) {
   return {
     getTriggerProps(target, ...args) {
       const menu = trigger(target, ...args)
       const { kind, value } = target
       if (kind === 'directory') enterFolder.set(value, enter)
+      else if (kind === 'file') fileRoots.set(value, root)
       return { ...menu, ...middleClick(() => openInBackground(value.path, kind)) }
     },
   }
+}
+
+// 树节点沿用所在页的浏览根。项目外的独立链接没有浏览页，只在链接所在目录内解析。
+async function resolveFileLink(ctx, target, signal) {
+  const cwd = sessionDirectory(ctx.sessions, target.sessionId)
+  const path = resolveWorkspacePath(cwd, target.path)
+  const root = fileRoots.get(target) ?? (cwd && relativePathUnder(cwd, path) !== undefined ? cwd : pathPartsOf(path).directory)
+  const { value } = await requestDirectory({ root, path, fileLink: true }, signal)
+  return value?.absolutePath
 }
 
 /** 注册目录操作。系统打开与预览页共用 Host 提供的桌面能力。 */
@@ -141,14 +153,17 @@ export function installPathMenus(ctx) {
       pending = request
       const result = await stat(target.value, request.signal)
       if (request.signal.aborted) return
+      const link = result?.error?.code === 'workspace-file/not-regular-file' && result.error.details.kind === 'symlink'
+      const resolved = link && await resolveFileLink(ctx, target.value, request.signal)
+      if (request.signal.aborted) return
       pending = undefined
       if (namesDirectory(result?.error)) return open({ kind: 'directory', value: { sessionId, path } }, point, opener)
-      // 同一次菜单解析共用已检查的 Host 路径。下次手势即使来自同一行，也要重新判断文件类型。
-      const value = { ...target.value }
+      // 原生菜单各自对真实路径做 stat。安装插件仍要求原路径本身是普通文件。
+      const value = { ...target.value, path: resolved || path }
       checked.set(value, result)
       open({ kind: 'file', value }, point, opener)
     }
-    // 复用 DSH 的鼠标、键盘、焦点与菜单锚点处理。已有明确类型的树节点直接沿用原绑定。
+    // 文件树和预览标题也可能指向符号链接。目录行保留原绑定和所属页的导航操作。
     function attach() {
       const next = root.getSnapshot().props.useContextMenu?.()
       if (next === bindings) return
@@ -157,7 +172,7 @@ export function installPathMenus(ctx) {
       if (!next) return
       const original = next.getTriggerProps
       const deferred = createContextMenuBindings(resolve, () => bindings === next)
-      const getTriggerProps = (target, ...args) => typeof target === 'function' || target?.kind === 'file' && !target.value.paneId
+      const getTriggerProps = (target, ...args) => typeof target === 'function' || target?.kind === 'file'
         ? deferred.getTriggerProps(target, ...args)
         : original(target, ...args)
       next.getTriggerProps = getTriggerProps
