@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { chromium } from 'playwright-core'
 import pkg from '../package.json' with { type: 'json' }
+import { checkLabelUpdates } from './labels-web.mjs'
 import { prepareFiles, fileLinks, checkDirectories, checkPreview, checkApplications } from './files-web.mjs'
 import { startCodexFixture, verifyCodexTurnChanges } from './codex-fixture.mjs'
 import { prepareReinstall, checkPluginInstall } from './plugin-install-web.mjs'
@@ -174,6 +175,7 @@ try {
   const url = await running.url
 
   browser = await chromium.launch({ executablePath: chromiumPath, headless: true, env: { ...process.env, TMPDIR: runtime } })
+  await checkLabelUpdates(browser)
   const context = await browser.newContext({ viewport: { width: 1440, height: 950 }, locale: 'en-US', permissions: ['clipboard-read', 'clipboard-write'] })
   page = await context.newPage()
   page.setDefaultTimeout(14_000)

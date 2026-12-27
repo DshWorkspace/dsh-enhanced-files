@@ -31,9 +31,10 @@ function installPathLabels(ctx, config) {
       else labels = observePathLabels(document, projectOf, directoryOf, getHome, getOptions)
     }
     refresh()
+    const refreshSessions = () => labels?.refreshSessions()
     const subscriptions = [
-      ctx.sessions.list.subscribe(refresh),
-      ctx.workspaces.list.subscribe(refresh),
+      ctx.sessions.list.subscribe(refreshSessions),
+      ctx.workspaces.list.subscribe(refreshSessions),
       ctx.on('connection/reset', refresh),
       ...fields.map(field => config?.[field]?.subscribe(refresh)),
     ]

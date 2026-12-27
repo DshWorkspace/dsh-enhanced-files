@@ -63,6 +63,8 @@ export function observePathLabels(document, projectOf, directoryOf, getHome, get
   const changed = new Map()
   const pending = new Set()
   const portalOwners = new WeakMap()
+  const sessionPaths = new Map()
+  let checkSessions = false
   let portalAnchor
   let removed = false
   let queued = false
@@ -107,10 +109,9 @@ export function observePathLabels(document, projectOf, directoryOf, getHome, get
     if (parts.length > 1) updateText(parts[0], () => directory)
   }
 
-  function updateProjectRow(element, format, id) {
+  function updateProjectRow(element, format, path) {
     const name = element.querySelector(`${cssClass('folder')} ${cssClass('name')}`)
     const parent = element.querySelector(`${cssClass('folder')} ${cssClass('parent')}`)
-    const path = directoryOf(id)
     if (name === null || path === undefined) return
     const displayed = format(path)
     const { directory } = pathPartsOf(displayed)
@@ -121,7 +122,13 @@ export function observePathLabels(document, projectOf, directoryOf, getHome, get
     }
   }
 
-  function updateElement(element, home, options) {
+  // 同轮内多个标签可共用查询结果。下一轮重新读取，保留工作区移动和会话切换目录的更新。
+  function pathsFor(id, snapshots) {
+    if (!snapshots.has(id)) snapshots.set(id, { id, project: projectOf(id), directory: directoryOf(id) })
+    return snapshots.get(id)
+  }
+
+  function updateElement(element, home, options, snapshots) {
     const hover = element.matches(workspacePath)
     const owner = sessionId(element)
     if (owner === undefined && (hover || element.matches(hint) || element.matches(pathText)) && !portalOwners.has(element)) {
@@ -135,7 +142,10 @@ export function observePathLabels(document, projectOf, directoryOf, getHome, get
     const portal = portalOwners.get(element)
     const workspace = element.matches(pickerPath) || (hover && portal?.workspace)
     const id = workspace ? undefined : owner ?? portal?.id
-    const project = projectOf(id)
+    const paths = pathsFor(id, snapshots)
+    if (id === undefined) sessionPaths.delete(element)
+    else sessionPaths.set(element, paths)
+    const { project } = paths
     const preserveProjectRoot = element.matches(`${filesRoot}, ${composerDirectory}`) || element.closest(environmentLocation) !== null
     const displayOptions = preserveProjectRoot ? { ...options, preserveProjectRoot } : options
     const format = value => formatPath(value, project, home, displayOptions)
@@ -147,7 +157,7 @@ export function observePathLabels(document, projectOf, directoryOf, getHome, get
     if (element.matches(pathLabel)) {
       updatePathLabel(element, formatFile)
     } else if (element.matches(projectRow)) {
-      updateProjectRow(element, format, id)
+      updateProjectRow(element, format, paths.directory)
     } else if (element.matches(changedPath)) {
       const row = element.closest('button')
       // 这个隐藏说明保存的是历史轮次的绝对路径，不能用会话现在的 cwd 推算。
@@ -197,9 +207,21 @@ export function observePathLabels(document, projectOf, directoryOf, getHome, get
     queued = false
     if (stopped) return
     collect(observer.takeRecords())
+    const snapshots = new Map()
+    // 列表还会推送运行状态、未读等无关变更。只检查页面上已有标签所依赖的路径。
+    if (checkSessions || removed) {
+      for (const [element, old] of sessionPaths) {
+        if (!element.isConnected) sessionPaths.delete(element)
+        else if (checkSessions) {
+          const next = pathsFor(old.id, snapshots)
+          if (old.project !== next.project || old.directory !== next.directory) pending.add(element)
+        }
+      }
+      checkSessions = false
+    }
     const home = getHome()
     const options = getOptions()
-    for (const element of pending) if (element.isConnected) updateElement(element, home, options)
+    for (const element of pending) if (element.isConnected) updateElement(element, home, options, snapshots)
     pending.clear()
     if (removed) {
       removed = false
@@ -216,7 +238,7 @@ export function observePathLabels(document, projectOf, directoryOf, getHome, get
   }
 
   function schedule() {
-    if (!queued && (pending.size > 0 || removed)) {
+    if (!queued && (pending.size > 0 || removed || checkSessions)) {
       queued = true
       window.queueMicrotask(flush)
     }
@@ -252,10 +274,15 @@ export function observePathLabels(document, projectOf, directoryOf, getHome, get
 
   return {
     refresh,
+    refreshSessions() {
+      checkSessions = true
+      schedule()
+    },
     dispose() {
       stopped = true
       observer.disconnect()
       pending.clear()
+      sessionPaths.clear()
       for (const event of ['pointerover', 'focusin', 'pointerdown']) document.removeEventListener(event, captureAnchor, true)
       for (const node of changed.keys()) restore(node)
       changed.clear()
