@@ -2,6 +2,33 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { folderInput, folderSteps } from '../src/path.js'
 import { historyFor, remember, visit } from '../src/folder-history.js'
+import { localSessionFile, useSessionLocation } from '../src/preview-slots.js'
+import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
+
+test('远程资源不能作为同名本机文件打开，文件名中的问号保持原义', () => {
+  const path = '/repo/guide?host=test'
+  const address = sessionFileAddress('demo', path)
+  assert.equal(localSessionFile(address)?.path, path)
+  assert.equal(localSessionFile(address + '?host=build%20server'), undefined)
+})
+
+test('目录跟随工作目录投影，只有会话列表提供目录时仍可定位项目', () => {
+  const projection = {}
+  const session = {}
+  const props = {
+    sessionId: 'demo',
+    useSession: select => select(session),
+    useSessions: select => select({ byId: { demo: { cwd: '/listed' } }, projectionsBySession: {} }),
+    useProjection: key => projection[key],
+  }
+  assert.equal(useSessionLocation(props).cwd, '/listed')
+  session.cwd = '/project'
+  assert.equal(useSessionLocation(props).cwd, '/project')
+  projection.workingDirectory = '/checkout'
+  assert.equal(useSessionLocation(props).cwd, '/checkout')
+  projection.workingDirectoryHost = { id: 'remote', cwd: '/elsewhere' }
+  assert.equal(useSessionLocation(props).hostId, 'remote')
+})
 
 test('逐级跳转保留目录原名，到盘符、共享和 POSIX 根即停止', () => {
   const paths = path => folderSteps(path).map(step => step.path)

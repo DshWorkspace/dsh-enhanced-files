@@ -58,11 +58,15 @@ export function folderView(ctx, sessionId, root, visibility, t) {
     },
   )(sessionId, store, () => () => {})
 
-  // 只向 FilesBody 和 FileNavigator 的目录选择器提供浏览位置，不修改会话快照。
-  const directory = { byId: { [sessionId]: { cwd: root } }, projectionsBySession: {} }
+  // 内嵌的 FilesBody 读取会话列表，宿主的新版 FilesBody 和 FileNavigator 读取单会话和投影。
+  // 两者只在本机独立浏览页内指向同一个根，不能继承工作区的投影或修改会话快照。
+  const session = { cwd: root }
+  const directory = { byId: { [sessionId]: session }, projectionsBySession: {} }
   return {
     ...face, links, lifetime: new AbortController(), actions: store.actions,
     useSessions: select => select(directory),
+    useSession: select => select(session),
+    useProjection: key => key === 'workingDirectory' ? root : undefined,
     useStore: select => select(useSource(store)),
     useRowWidth: id => useSource(face.keyedHooks.rowWidth(id)),
     useSearchPreferences: () => useSource(preferences),

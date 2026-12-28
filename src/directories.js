@@ -8,7 +8,8 @@ export function directoryRoute(ctx) {
     path: endpoint, methods: ['POST'], requestBody: 'buffered',
     async fetch(request) {
       if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') return new Response(null, { status: 415 })
-      const { root, path, search, fileLink } = await request.json().catch(() => null) ?? {}
+      const { root, path, search, fileLink, hostId } = await request.json().catch(() => null) ?? {}
+      if (hostId !== undefined) return new Response(null, { status: 400 })
       const paths = fileLink === true ? [path] : [root, path]
       if (!paths.every(value => typeof value === 'string' && isAbsolute(value))) return new Response(null, { status: 400 })
       const { signal } = request
@@ -32,7 +33,13 @@ export function directoryRoute(ctx) {
               typeof search.includeHidden !== 'boolean' || typeof search.respectGitignore !== 'boolean') {
             return new Response(null, { status: 400 })
           }
-          const result = await ctx.workspaceFiles.search({ workspaceRoot: fs.processPath(target) }, search, signal)
+          const workspaceRoot = fs.processPath(target)
+          // 位置协议把搜索目标与授权根分开传入。两者都只能取本次已校验的本机目录。
+          const method = ctx.typert.local.get('workspaceFiles/search')
+          const result = method.parameters.some(parameter => parameter.name === 'location')
+            ? await ctx.workspaceFiles.search({ roots: [{ host: { kind: 'local' }, rootDir: workspaceRoot }] },
+              { path: workspaceRoot }, search, signal)
+            : await ctx.workspaceFiles.search({ workspaceRoot }, search, signal)
           return Response.json(result, { headers })
         }
         const level = await fs.listDir(target, signal)

@@ -8,7 +8,7 @@ export const Config = z.object(Object.fromEntries(Object.entries(defaults).map((
 ])))
 
 export function apply(ctx) {
-  ctx.inject(['connection', 'workspaceFiles', 'fs'], scope => {
+  ctx.inject(['connection', 'workspaceFiles', 'fs', 'typert'], scope => {
     scope.effect(() => scope.connection.fetch.register(directoryRoute(scope)))
   })
 }

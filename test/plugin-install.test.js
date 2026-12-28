@@ -14,6 +14,7 @@ test('文件名或任一父目录的前缀都有效，使用 Host 返回的完�
     assert.equal(await pluginArchivePath({ path }, assert.fail), undefined)
   }
   assert.equal(await pluginArchivePath({ path: 'dsh-missing.tgz' }, () => ({ ok: false })), undefined)
+  assert.equal(await pluginArchivePath({ path: '/dsh-remote.tgz', hostId: 'remote' }, assert.fail), undefined)
 })
 
 test('撤销安装权限后忽略刚返回的清单，不打开向导或提交重装', async () => {

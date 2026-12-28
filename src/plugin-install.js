@@ -4,7 +4,7 @@ const archive = /\.(?:tgz|tar\.gz)$/i
 
 /** 先按后缀筛选，再使用 Host 确认的普通文件路径。相对链接本身可能不含项目目录名。 */
 export async function pluginArchivePath(target, stat, signal) {
-  if (!archive.test(target.path)) return
+  if (target.hostId !== undefined || !archive.test(target.path)) return
   const result = await stat(target, signal)
   if (!result?.ok) return
   const path = result.value.absolutePath

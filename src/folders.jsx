@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
-import { fileAddressFor, parseFileAddress, resolveWorkspacePath, workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
+import { fileAddressFor, resolveWorkspacePath, workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { namesDirectory } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/failure-line.ts'
 import { revealableDirectory } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/directory-handoff.ts'
-import { hostFileOf } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/rpc.ts'
 import { FilesBody } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/FilesBody.tsx'
 import { treeRootOf } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/workspace-tree.ts'
 import { name } from './preferences.js'
-import { adaptPreview } from './preview-slots.js'
+import { adaptPreview, localSessionFile, useSessionLocation } from './preview-slots.js'
 import { folderRowMenu, installPathMenus } from './path-menu.js'
 import { HiddenToggle, installHiddenFiles } from './hidden-files.jsx'
 import { folderView } from './folder-view.js'
@@ -109,7 +107,7 @@ function WorkspaceRoot({ tab }) {
 
 /** 保留 DSH 的资源地址和会话。只有 Host 确认的目录才交给文件页，预览路径另开文件页跳转。 */
 export function installFolders(ctx) {
-  ctx.inject(['remote', 'sessions', 'locale', 'slots', 'contextMenus', 'sidebarRight', 'sidebarRightTabs', 'remote.workspaceFiles'], scope => {
+  ctx.inject(['remote', 'sessions', 'locale', 'slots', 'contextMenus', 'sidebarRight', 'sidebarRightTabs', 'remote.workspaceFiles', 'typert'], scope => {
     installPathMenus(scope)
     const visibility = installHiddenFiles(scope, scope.locale.bind('sidebarFiles'))
     const t = scope.locale.bind(name)
@@ -117,7 +115,7 @@ export function installFolders(ctx) {
     adaptPreview(scope, 'sidebar.right.pane.tab.title', filesId, Native =>
       function FolderTitle(props) {
         const info = props.useTabInfo()
-        const folder = parseFileAddress(info.tab.contentId)
+        const folder = localSessionFile(info.tab.contentId)
         if (!folder) return <Native {...props} />
         const tab = { ...info.tab, title: workspaceTitleOf(folder.path) }
         return <Native {...props} useTabInfo={() => ({ ...info, tab })} />
@@ -125,8 +123,9 @@ export function installFolders(ctx) {
     adaptPreview(scope, 'sidebar.right.pane.tab', filesId, Native =>
       function FilesPage(props) {
         const info = props.useTabInfo()
-        const project = props.useSessions(list => selectSessionDirectory(list, props.sessionId))
-        const folder = parseFileAddress(info.tab.contentId)
+        const { cwd: project, hostId } = useSessionLocation(props)
+        if (hostId !== undefined) return <Native {...props} />
+        const folder = localSessionFile(info.tab.contentId)
         const directory = folder?.sessionId === props.sessionId ? folder.path : undefined
         if (!project && !directory) return <Native {...props} />
         return <FolderPage key={JSON.stringify([info.tab.id, info.tab.navigation.revision, project])}
@@ -138,9 +137,9 @@ export function installFolders(ctx) {
         const info = props.useTabInfo()
         const { tab } = info
         const meta = props.useResource(tab.contentId)
-        const cwd = props.useSessions(list => selectSessionDirectory(list, props.sessionId))
-        const file = hostFileOf(tab.contentId)
-        if (file.sessionId !== props.sessionId) return <Native {...props} />
+        const { cwd, hostId } = useSessionLocation(props)
+        const file = localSessionFile(tab.contentId)
+        if (hostId !== undefined || file?.sessionId !== props.sessionId) return <Native {...props} />
         const root = meta.value?.absolutePath ?? resolveWorkspacePath(cwd, file.path)
         const renderSlot = markdownSlots(scope, props, info, root, (path, params) =>
           openBackground(scope.sidebarRight, props.sessionId, info, cwd, path, undefined, params))

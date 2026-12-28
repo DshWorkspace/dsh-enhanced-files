@@ -12,6 +12,8 @@
 
 先生成安装包，再运行 `npm run test:web`。指定 `DSH_BIN` 为目标版本的 dsh 可执行文件，`CHROMIUM_BIN` 为 Chromium 可执行文件。脚本在本项目的 `.runtime` 下创建独立 Profile，使用本地模型响应并在退出时清理。目录系统打开操作在浏览器拦截，核对请求目标和进入、定位的区别。打开方式测试延迟返回应用列表，以验证在请求完成前仍可操作菜单。
 
+用同一份安装包分别在 DSH `0.3.0-rc.2` 和 `0.4.0-rc.1` 验收。构建依赖锁定的目录选择器和独立浏览控制器随客户端打包，不要求运行中的宿主导出这些模块。
+
 - 指定 `CODEX_PACK` 为 dsh-for-codex 普通版安装包，额外检查 Codex 与聚合模式。
 - 指定 `FIREFOX_BIN` 为 Playwright 对应的 Firefox 可执行文件，额外在 Firefox 检查原生 Markdown 预览。
 - 指定 `REINSTALL_PROJECT` 为已运行 `npm run package:plugin` 的 dsh-plugin-reinstall 源码目录，复用其测试包验证右键直接安装、启用、同版本重装和不同路径升级后的实际运行结果。

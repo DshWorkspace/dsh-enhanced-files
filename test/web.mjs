@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { delimiter, dirname, join, relative, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -242,6 +242,13 @@ try {
   await checkMarkdown(page, true)
   if (process.env.FIREFOX_BIN) await checkFirefoxMarkdown(url, runtime)
   await checkDirectories(page, alpha, external)
+  // 回到项目后由宿主继续观察目录。没有点击刷新，新增和删除也应反映在树上。
+  const watched = join(alpha, 'watch-fixture.txt')
+  const observed = page.locator('[data-files-page]:visible').getByText('watch-fixture.txt', { exact: true })
+  await writeFile(watched, 'watch')
+  await observed.waitFor()
+  await unlink(watched)
+  await observed.waitFor({ state: 'detached' })
   await checkPreview(page)
   await checkApplications(page)
   await checkPluginInstall(page, alpha, reinstall)
@@ -335,8 +342,11 @@ try {
       const { width, height, borderRadius, backgroundColor } = getComputedStyle(element)
       return { width, height, borderRadius, backgroundColor }
     }
-    assert.deepEqual(await convertWsl.evaluate(switchAppearance), await nativeSwitch.evaluate(switchAppearance))
-    assert.deepEqual(await copySimplified.evaluate(switchAppearance), await nativeSwitch.evaluate(switchAppearance))
+    // 新版详情页用文字按钮启停整个插件，组件行在两版中都使用原生 Switch。
+    const rowSwitch = page.locator('[data-plugin-row] [role="switch"]:visible').first()
+    const appearance = await rowSwitch.evaluate(switchAppearance)
+    assert.deepEqual(await convertWsl.evaluate(switchAppearance), appearance)
+    assert.deepEqual(await copySimplified.evaluate(switchAppearance), appearance)
     const preferenceLayout = element => {
       const row = element.closest('label')
       const label = row.firstElementChild.firstElementChild
@@ -387,20 +397,32 @@ try {
     await send.click()
     await chat.getByText('Fixture response complete.', { exact: true }).nth(1).waitFor()
     const changes = page.locator('[data-changed-files]:visible')
-    await changes.waitFor()
-    await changes.getByText('Edited 2 files', { exact: true }).waitFor()
-    await changes.getByText('./changes.txt', { exact: true }).waitFor()
-    await changes.getByText('./nested/name with spaces.txt', { exact: true }).waitFor()
-    const reviewChanges = changes.getByRole('button', { name: /\.\/changes\.txt/ }).first()
-    await reviewChanges.hover()
-    await page.locator('[data-changes-preview-path]').getByText('./changes.txt', { exact: true }).waitFor()
-    await reviewChanges.click()
-    const review = page.locator('[data-changes-review]:visible')
-    await review.locator('[data-path-label][title="./changes.txt"]').waitFor()
-    await review.locator('[data-review-file]').click()
-    await page.getByRole('menu').getByText('./nested/name with spaces.txt', { exact: true }).click()
-    await review.locator('[data-path-label][title="./nested/name with spaces.txt"]').waitFor()
-    console.log('通过 File changes 卡片、悬浮预览及审阅面板。')
+    const checkChanges = async () => {
+      // 静态 HTML 和关闭变更卡片由同一个开发者工具开关控制。
+      if (process.env.STATIC_HTML) {
+        for (const file of [changedFile, secondChangedFile]) {
+          assert.equal(await readFile(file, 'utf8'), 'After the change\n')
+        }
+        assert.equal(await changes.count(), 0)
+        return
+      }
+      await changes.getByText('./changes.txt', { exact: true }).waitFor()
+      await changes.getByText('./nested/name with spaces.txt', { exact: true }).waitFor()
+    }
+    await checkChanges()
+    if (!process.env.STATIC_HTML) {
+      await changes.getByText('Edited 2 files', { exact: true }).waitFor()
+      const reviewChanges = changes.getByRole('button', { name: /\.\/changes\.txt/ }).first()
+      await reviewChanges.hover()
+      await page.locator('[data-changes-preview-path]').getByText('./changes.txt', { exact: true }).waitFor()
+      await reviewChanges.click()
+      const review = page.locator('[data-changes-review]:visible')
+      await review.locator('[data-path-label][title="./changes.txt"]').waitFor()
+      await review.locator('[data-review-file]').click()
+      await page.getByRole('menu').getByText('./nested/name with spaces.txt', { exact: true }).click()
+      await review.locator('[data-path-label][title="./nested/name with spaces.txt"]').waitFor()
+      console.log('通过 File changes 卡片、悬浮预览及审阅面板。')
+    }
 
     await plugins.click()
     // 文件菜单关闭后，管理页应只显示自己的空白安装向导。
@@ -411,6 +433,10 @@ try {
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
     const forge = page.getByRole('switch', { name: 'Enable Change requests & worktrees', exact: true })
+    // 新版插件列表把启停操作移到了详情页。
+    if (!await forge.isVisible()) {
+      await page.locator('[data-plugin-package]').getByText('Change requests & worktrees', { exact: true }).click()
+    }
     if ((await forge.getAttribute('aria-checked')) !== 'true') await forge.click()
     await page.waitForFunction(() => [...document.querySelectorAll('[role="switch"]')]
       .some(node => node.getAttribute('aria-label') === 'Enable Change requests & worktrees' && node.getAttribute('aria-checked') === 'true'))
@@ -448,8 +474,7 @@ try {
 
     await page.reload()
     await alphaSession.click()
-    await changes.getByText('./changes.txt', { exact: true }).waitFor()
-    await changes.getByText('./nested/name with spaces.txt', { exact: true }).waitFor()
+    await checkChanges()
     const filesTab = page.getByRole('tab').filter({ hasText: /^Files$/ })
     await filesTab.click()
     await files.getByText('.private.txt', { exact: true }).waitFor()

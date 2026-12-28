@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { createReadHtmlRelative } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/html/read-relative.ts'
-import { hostFileOf } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/rpc.ts'
-import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 import { pathPartsOf, relativeDirectoryUnder, relativePathUnder, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import { inlineImages } from './local-images.js'
-import { adaptPreview } from './preview-slots.js'
+import { adaptPreview, localSessionFile, useSessionLocation } from './preview-slots.js'
 
 /** 两种模式共享同一份预处理字节。原生组件继续负责净化、脚本和样式表、沙箱与 Blob 生命周期。 */
 export function installHtmlImages(ctx) {
@@ -13,10 +11,10 @@ export function installHtmlImages(ctx) {
     function HtmlWithImages(props) {
       const { content, resourceAddress, addResource, setResources, readRelated } = props
       const { tab } = props.useTabInfo()
-      const file = hostFileOf(resourceAddress)
-      const cwd = props.useSessions(list => selectSessionDirectory(list, file.sessionId))
-      const path = resolveWorkspacePath(cwd, file.path)
-      const data = content.kind === 'bytes' ? content.data : undefined
+      const file = localSessionFile(resourceAddress)
+      const { cwd, hostId } = useSessionLocation(props, file?.sessionId)
+      const path = file && resolveWorkspacePath(cwd, file.path)
+      const data = file && hostId === undefined && content.kind === 'bytes' ? content.data : undefined
       const [prepared, setPrepared] = useState()
       useEffect(() => {
         if (!data) return

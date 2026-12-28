@@ -101,8 +101,9 @@ export function installApplications(ctx) {
       return () => { stop(); lifetime.abort(); source.getSnapshot().clear(); restore() }
     })
     for (const slot of [header, empty]) {
-      adaptPreview(scope, slot, 'open-in-app', () => function CachedOpenAction(props) {
+      adaptPreview(scope, slot, 'open-in-app', Native => function CachedOpenAction(props) {
         const cache = useSyncExternalStore(source.subscribe, source.getSnapshot)
+        if (props.hostId !== undefined) return <Native {...props} />
         return <FileButton {...props} cache={cache} prominent={slot === empty} />
       })
     }

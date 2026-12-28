@@ -51,7 +51,8 @@ function installPathLabels(ctx, config) {
         id: `${name}.${target}`,
         target,
         order: 110,
-        resolve({ sessionId, path }) {
+        resolve({ sessionId, path, hostId }) {
+          if (hostId !== undefined) return []
           const { simplifyPaths, copySimplifiedPath } = getOptions()
           if (!simplifyPaths || !copySimplifiedPath) return []
           return [{

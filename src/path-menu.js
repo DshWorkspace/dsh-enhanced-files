@@ -3,7 +3,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { IconPluginPinwheelOutlineRegular, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { namesDirectory } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/failure-line.ts'
 import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
-import { fileAddressFor, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
+import { fileAddressFor, isAbsoluteWorkspacePath, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import { nativePathActions } from './applications.jsx'
 import { requestDirectory } from './folder-view.js'
 import { openInstaller, pluginArchivePath } from './plugin-install.js'
@@ -69,7 +69,8 @@ function installFolderMenu(ctx) {
   }))
   ctx.effect(() => menus.register({
     id: name + '.browse', target: 'directory', order: 90,
-    async resolve({ sessionId, path }, signal) {
+    async resolve({ sessionId, path, hostId }, signal) {
+      if (hostId !== undefined) return []
       const cwd = sessionDirectory(ctx.sessions, sessionId)
       const absolute = resolveWorkspacePath(cwd, path)
       const desktop = nativePathActions(ctx)
@@ -131,7 +132,16 @@ function installPluginMenu(ctx, stat) {
 /** Markdown 和工具卡经常只有路径。延迟到手势时才识别类型，不为历史中的每条链接发请求。 */
 export function installPathMenus(ctx) {
   const menus = ctx.contextMenus
-  const stat = ({ sessionId, path }, signal) => ctx.remote.workspaceFiles.stat(sessionId, path, signal).catch(() => null)
+  const method = ctx.typert.remotes.get('workspaceFiles/stat')
+  const usesLocation = method.parameters.some(parameter => parameter.name === 'location')
+  const stat = async ({ sessionId, path }, signal) => {
+    // 旧协议由 Host 解析相对路径。新协议只接受手势发生时所属会话的绝对路径。
+    if (usesLocation && !isAbsoluteWorkspacePath(path)) {
+      path = resolveWorkspacePath(sessionDirectory(ctx.sessions, sessionId), path)
+      if (!isAbsoluteWorkspacePath(path)) return null
+    }
+    return ctx.remote.workspaceFiles.stat(sessionId, usesLocation ? { path } : path, signal).catch(() => null)
+  }
   const checked = new WeakMap()
   installFolderMenu(ctx)
   installPluginMenu(ctx, (target, signal) => checked.has(target) ? checked.get(target) : stat(target, signal))
@@ -144,7 +154,8 @@ export function installPathMenus(ctx) {
     const open = (target, point, opener) => menus.open(target, point, opener === undefined ? undefined : { opener })
     const resolve = async (target, point, opener) => {
       cancel()
-      if (target.kind !== 'file') return open(target, point, opener)
+      // 远程目标由原生菜单携带 hostId 处理，不能按同名本机路径解析符号链接或安装。
+      if (target.kind !== 'file' || target.value.hostId !== undefined) return open(target, point, opener)
       const { sessionId, path } = target.value
       const request = new AbortController()
       pending = request
