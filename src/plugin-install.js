@@ -29,7 +29,11 @@ export async function openInstaller(ctx, manager, path, signal) {
     const packages = await ctx.remote.pluginManager.listBundles({})
     if (signal.aborted) return
     if (!packages.ok) throw new Error(packages.error.message)
-    if (!busy() && ctx.get('pluginReinstall')?.tryReinstall(path, packages.value)) return
+    if (!busy()) {
+      // 总包组件需要 Host 读取归档后才能判断归属。等待期间可能已切换 Host 或撤销权限。
+      const handled = await ctx.get('pluginReinstall')?.tryReinstall(path, packages.value, signal)
+      if (signal.aborted || handled) return
+    }
   }
   // 不覆盖已有输入。重新显示后台任务时，openInstall 会恢复进度而非开始新任务。
   if (!install().open) {
