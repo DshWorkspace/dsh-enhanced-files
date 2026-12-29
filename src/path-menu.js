@@ -1,3 +1,6 @@
+import { createElement } from 'react'
+import { adaptPreview } from './preview-slots.js'
+import { panesOf } from './open-target.js'
 import { createContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-menu/src/client/trigger.ts'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { IconPluginPinwheelOutlineRegular, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -44,6 +47,12 @@ export function middleClick(open) {
 export function folderRowMenu(trigger, enter, openInBackground, paneId, visibility, sessionId, preview) {
   return {
     paneId,
+    header: {
+      getTriggerProps(target, ...args) {
+        origins.set(target.value, { paneId })
+        return trigger(target, ...args)
+      },
+    },
     blank(path, commands) {
       const value = { sessionId, path }
       origins.set(value, { paneId, commands, visibility })
@@ -84,7 +93,8 @@ function installFolderMenu(ctx) {
   }))
   ctx.effect(() => menus.register({
     id: name + '.browse', target: 'directory', order: 90,
-    async resolve({ sessionId, path, hostId }, signal) {
+    async resolve(value, signal) {
+      const { sessionId, path, hostId } = value
       if (hostId !== undefined) return []
       const cwd = sessionDirectory(ctx.sessions, sessionId)
       const absolute = resolveWorkspacePath(cwd, path)
@@ -92,8 +102,10 @@ function installFolderMenu(ctx) {
       await desktop?.loadDesktop()
       signal.throwIfAborted()
       return [
-        { id: 'sidebar', icon: { key: 'open-in-app.sidebar' }, label: native('menu.openInSidebar'),
-          run: () => ctx.sidebarRight.openResourceIn(sessionId, fileAddressFor(sessionId, cwd, absolute), { destination: 'sidebar' }) },
+        ...origins.has(value) ? [] : [{
+          id: 'sidebar', icon: { key: 'open-in-app.sidebar' }, label: native('menu.openInSidebar'),
+          run: () => ctx.sidebarRight.openResourceIn(sessionId, fileAddressFor(sessionId, cwd, absolute), { destination: 'sidebar' }),
+        }],
         { id: 'enter', icon: { key: 'open-in-app.application' }, label: t('openFolder'),
           disabled: !desktop?.hooks.openInAppDesktop.getSnapshot(), failureLabel: native('path.openError'),
           async run() {
@@ -158,6 +170,17 @@ export function installPathMenus(ctx, access) {
     return ctx.remote.workspaceFiles.stat(sessionId, usesLocation ? { path } : path, signal).catch(() => null)
   }
   const checked = new WeakMap()
+  // 普通文件的「在侧边栏打开」由 DSH 贡献。只过滤已停靠面板中相同目标的展示项，
+  // 保留聊天、浮窗、远程主机以及需先解析为真实路径才能预览的符号链接。
+  adaptPreview(ctx, 'shell.overlay', 'context-menu', Native => function MenuOverlay(props) {
+    const state = props.useStore(snapshot => snapshot)
+    const { target, items } = state
+    const file = target?.kind === 'file' && target.value
+    const redundant = file?.paneId && checked.get(file)?.ok &&
+      panesOf(ctx.sidebarRight).some(pane => pane.host === 'dock' && pane.id === file.paneId)
+    const visible = redundant ? { ...state, items: items.filter(item => item.id !== 'open-in-app.file/sidebar') } : state
+    return createElement(Native, { ...props, useStore: select => select(visible) })
+  })
   installFolderMenu(ctx)
   installSidebarMenus(ctx, access, origins)
   installPluginMenu(ctx, (target, signal) => checked.has(target) ? checked.get(target) : stat(target, signal))

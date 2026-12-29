@@ -4,6 +4,7 @@ import { FileTree } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/Fi
 import { childPath } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/store.ts'
 import { parentOf } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/workspace-tree.ts'
 import css from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/FilesBody.module.css'
+import { checkIcon } from './menu-labels.js'
 import { requestDirectory } from './folder-view.js'
 import { SelectableTree } from './multiselect.jsx'
 import { directoryOrder, visibleEntries } from './directory-order.js'
@@ -29,18 +30,18 @@ export function useDirectoryView(entry) {
 export function viewMenu(view, t) {
   if (!view) return []
   const { update, filter, sort, details, descending } = view
-  const item = (key, patch, disabled = false) => ({
-    id: key, label: t('view.' + key), disabled, run: () => update(patch),
+  const item = (key, patch, checked) => ({
+    id: key, label: t('view.' + key), icon: checked ? checkIcon : undefined, run: () => update(patch),
   })
   const fields = ['name', 'type', 'modified', 'size']
   return [
-    item(filter === null ? 'filter' : 'clear', { filter: filter === null ? '' : null }),
+    item('filter', { filter: filter === null ? '' : null }, filter !== null),
     { id: 'sort', label: t('view.sort'), children: [
       ...fields.map(key => item(key, { sort: key }, key === sort)),
       { ...item('asc', { descending: false }, !descending), separatorBefore: true },
       item('desc', { descending: true }, descending),
     ] },
-    item(details ? 'compact' : 'details', { details: !details }),
+    item('details', { details: !details }, details),
   ]
 }
 

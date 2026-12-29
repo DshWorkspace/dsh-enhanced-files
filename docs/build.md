@@ -16,5 +16,6 @@
 
 - 指定 `CODEX_PACK` 为 dsh-for-codex 普通版安装包，额外检查 Codex 与聚合模式。
 - 指定 `FIREFOX_BIN` 为 Playwright 对应的 Firefox 可执行文件，额外在 Firefox 检查原生 Markdown 预览。
+- 指定 `GLOBAL_TERMINAL_PACK` 为全局终端安装包，检查侧栏目录到真实终端的启动位置、进程独立性和失效目录。未指定时检查独立安装不显示该操作。
 - 指定 `REINSTALL_PROJECT` 为已运行 `npm run package:plugin` 的 dsh-plugin-reinstall 源码目录，复用其测试包验证右键直接安装、启用、同版本重装和不同路径升级后的实际运行结果。
 - 指定 `LEGACY_PACK` 为 dsh-simplify-path 安装包，检查两插件共存。设置 `STATIC_HTML=1` 在测试 Profile 中关闭代码工作视图，验证静态 HTML 沙箱。

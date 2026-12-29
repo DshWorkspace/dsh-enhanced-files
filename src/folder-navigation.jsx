@@ -51,7 +51,7 @@ export function FolderTools({ history, change, enter, t, edit, menu, files, info
  * 跳转只取所属标签的原始路径，绝不反推被缩写的标题。
  */
 export function PathNavigation({ path, file, enter, t, home, children, tab, sessionId, menu,
-  project, access, showHidden, openBackground, mouse }) {
+  project, access, showHidden, openBackground, mouse, activeMenu }) {
   const host = useRef(null)
   const popup = useRef(null)
   const [editing, setEditing] = useState(false)
@@ -82,7 +82,9 @@ export function PathNavigation({ path, file, enter, t, home, children, tab, sess
       panel.style.top = (box.bottom + panel.offsetHeight <= window.innerHeight
         ? box.bottom : Math.max(0, box.top - panel.offsetHeight)) + 'px'
     }
+    // 手动 popover 位于浏览器顶层。原生右键也会聚焦路径，菜单消失前不能重新弹出。
     const show = () => {
+      if (activeMenu.getSnapshot()) return
       clearTimeout(timer)
       panel.showPopover()
       place()
@@ -130,6 +132,9 @@ export function PathNavigation({ path, file, enter, t, home, children, tab, sess
       [document, 'pointerdown', outside], [document, 'keydown', key],
       [window, 'resize', close],
     ]
+    const unsubscribe = activeMenu.subscribe(() => {
+      if (activeMenu.getSnapshot() && panel.matches(':popover-open')) close()
+    })
     const observer = new ResizeObserver(place)
     observer.observe(panel)
     for (const [element, type, handler] of events) element.addEventListener(type, handler, true)
@@ -139,13 +144,14 @@ export function PathNavigation({ path, file, enter, t, home, children, tab, sess
     }
     return () => {
       clearTimeout(timer)
+      unsubscribe()
       observer.disconnect()
       for (const [element, type, handler] of events) element.removeEventListener(type, handler, true)
       anchor.removeAttribute('tabindex')
       anchor.removeAttribute('role')
       panel.hidePopover()
     }
-  }, [path, file, editing, current, dismiss])
+  }, [path, file, editing, current, dismiss, activeMenu])
 
   const go = (target, kind, line) => {
     dismiss()
@@ -155,13 +161,7 @@ export function PathNavigation({ path, file, enter, t, home, children, tab, sess
   }
   function stepProps(target) {
     const props = menu.getTriggerProps(folderStepTarget(sessionId, target, go))
-    function showMenu(event) {
-      if (event.type === 'contextmenu') props.onContextMenu?.(event)
-      else props.onKeyDown?.(event)
-      if (event.defaultPrevented) dismiss()
-    }
-    return { ...props, onContextMenu: showMenu, onKeyDown: showMenu,
-      ...middleClick(() => openBackground(target, 'directory')) }
+    return { ...props, ...middleClick(() => openBackground(target, 'directory')) }
   }
   return <div ref={host} {...mouse} data-folder-host={file ? 'preview' : 'page'}>
     {children(() => setEditing(true))}

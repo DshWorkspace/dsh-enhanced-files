@@ -1,8 +1,9 @@
 import { referenceAction } from './tree-references.js'
 import { viewMenu } from './directory-listing.jsx'
-import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconCheckOutlineRegular, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
 import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
+import { checkIcon } from './menu-labels.js'
 import { name } from './preferences.js'
 import { formatPath, folderInput } from './path.js'
 import { localDirectory, targetKey } from './quick-records.js'
@@ -71,11 +72,17 @@ async function tabActions(ctx, value, kind, signal) {
 export function installSidebarMenus(ctx, access, origins) {
   const t = ctx.locale.bind(name)
   const sidebar = ctx.locale.bind('sidebarFiles')
+  ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({
+    name: 'contextMenu.icon', key: checkIcon.key,
+  }, IconCheckOutlineRegular))
   installDirectoryReference(ctx, access, origins)
   for (const type of ['tab', 'directory', 'file']) {
     ctx.effect(() => ctx.contextMenus.register({
       id: name + '.sidebar', target: type, order: type === 'tab' ? 50 : 95,
-      observe: () => [access],
+      observe(value) {
+        const visibility = origins.get(value)?.visibility
+        return visibility ? [access, visibility] : [access]
+      },
       async resolve(value, signal) {
         const { sessionId, tab } = value
         if (value.hostId !== undefined || !access.getSnapshot().enabled) return []
@@ -104,7 +111,7 @@ export function installSidebarMenus(ctx, access, origins) {
             { id: 'reload', label: sidebar('reload'), run: commands.refresh },
             { id: 'collapse', label: t('collapseAll'), run: commands.collapse, disabled: !commands.collapse },
             ...viewMenu(commands.view, t),
-            { id: 'hidden', label: hidden ? t('hideHidden') : sidebar('search.showHidden'), run: () => visibility.set(!hidden) },
+            { id: 'hidden', label: sidebar('search.showHidden'), icon: hidden ? checkIcon : undefined, run: () => visibility.set(!hidden) },
             { id: 'search', label: t('searchHere'), run: commands.search },
             open('duplicate', t('newTab')),
           )
@@ -131,7 +138,7 @@ export function installSidebarMenus(ctx, access, origins) {
         const key = targetKey(target)
         const saved = access.getSnapshot().favorites.some(item => targetKey(item) === key)
         actions.push(
-          { id: 'favorite', label: t(saved ? 'removeFavorite' : 'addFavorite'), run: () => access.toggle(target) },
+          { id: 'favorite', label: t('addFavorite'), icon: saved ? checkIcon : undefined, run: () => access.toggle(target) },
           copyMenu(ctx, sessionId, path, t, inherited?.copy),
         )
         if (inherited) actions.push(...inherited.desktop, ...inherited.draft)

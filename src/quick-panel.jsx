@@ -55,7 +55,7 @@ function menuItems(row, t) {
     items.push(original)
   }
   items.push({ id: 'sep', type: 'separator' }, action('copy', 'quickCopy'),
-    action('favorite', row.favorite ? 'removeFavorite' : 'addFavorite'))
+    action('favorite', 'addFavorite'))
   if (Number.isFinite(row.recency)) items.push(action('remove', 'quickRemove'))
   return items
 }
@@ -178,7 +178,7 @@ function Panel({ ctx, access, t, state }) {
         <Button size="sm" data-quick-clear="" disabled={!state.recent.length} onClick={() => access.clear()}>{t('quickClear')}</Button>
       </footer>}
       {menu && <Menu open autoFocus portal contextual anchor={null} anchorPoint={menu.point} returnFocus={() => input.current}
-        items={menuItems(menu.row, t)} onClose={() => setMenu(undefined)} onSelect={choose} />}
+        items={menuItems(menu.row, t)} selectedId={menu.row.favorite ? 'favorite' : undefined} onClose={() => setMenu(undefined)} onSelect={choose} />}
     </div>
   </Modal>
 }

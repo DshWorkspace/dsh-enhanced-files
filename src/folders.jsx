@@ -116,11 +116,11 @@ function FolderPage({ ctx, initial, project, info, props, visibility, external, 
   const renderFactorySlot = (slot, input, options) => props.renderFactorySlot(slot,
     slot === navigator ? { ...input, folderEntry: entry, directoryView: view, accessory, rowMenu } : input, options)
   // 原生工作区的选择器和独立浏览的订阅使用不同的 React hooks，随浏览根一起换实例。
-  return <PathNavigation key={root} path={root} enter={enter} t={t} home={ctx.remote.$host?.home}
+  return <PathNavigation activeMenu={ctx.contextMenus.active} key={root} path={root} enter={enter} t={t} home={ctx.remote.$host?.home}
     mouse={historyMouse(history, change)} {...{ menu, tab, sessionId, project, access, openBackground }} showHidden={visibility}>
     {edit => <>
       <FolderVisit files={view ?? props} {...{ info, root, access, sessionId, project, initial }} />
-      <Body {...props} {...view} t={files} useTabInfo={() => target}
+      <Body {...props} {...view} t={files} useTabInfo={() => target} useContextMenu={() => rowMenu.header}
       renderFactorySlot={renderFactorySlot}
       renderSlot={(slot, input) => <>
         <FolderTools menu={menu} files={view ?? props} info={info} history={history} change={change} enter={enter} t={t} edit={edit} />
@@ -205,7 +205,7 @@ export function installFolders(ctx, config) {
           openTarget(scope, props.sessionId, { path, kind }, 'background', info.panel.id, params)
         const renderSlot = markdownSlots(scope, props, info, root, (path, params) => openBackground(path, 'file', params))
         if (!scope.sidebarRightTabs.get('files')) return <Native {...props} renderSlot={renderSlot} />
-        if (!namesDirectory(meta.failure)) return <PathNavigation path={root} file t={t}
+        if (!namesDirectory(meta.failure)) return <PathNavigation activeMenu={scope.contextMenus.active} path={root} file t={t}
           {...{ menu, tab, access, openBackground }} showHidden={visibility} sessionId={props.sessionId} project={cwd}
           enter={browsePath => tab.actions.openTab('files', { params: { browsePath } })}>
           {() => <Native {...props} renderSlot={renderSlot} />}

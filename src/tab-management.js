@@ -1,6 +1,7 @@
 import { createElement, useSyncExternalStore } from 'react'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { IconPinFillRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { checkIcon } from './menu-labels.js'
 import { name } from './preferences.js'
 import { localDirectory, tabKey, tabTarget } from './quick-records.js'
 import { openTarget } from './open-target.js'
@@ -83,7 +84,7 @@ export function installTabManagement(ctx, access, t, preview) {
       if (present()) {
         const pin = !pinned(sessionId, id)
         items.push({
-          id: 'pin', label: t(pin ? 'pinTab' : 'unpinTab'), separatorBefore: true,
+          id: 'pin', label: t('pinTab'), icon: pin ? undefined : checkIcon, separatorBefore: true,
           run() {
             if (!present()) return
             if (pin) preview.keep(sessionId, id)

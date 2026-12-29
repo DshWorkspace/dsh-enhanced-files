@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 
+/** 同一名称始终指向同一项，勾选状态由可见的菜单图标表示。 */
+export async function checkMenuMark(menu, label, checked) {
+  const item = menu.getByRole('menuitem', { name: label, exact: true })
+  await item.waitFor()
+  assert.equal(await item.locator('[data-icon="dsw-icon-check-outline-regular"]').isVisible(), checked, label)
+}
+
 /** 在文件页测试原生菜单的扩展项。每次都从用户操作出发，检查目标实际落在对应目录或草稿。 */
 export async function checkMenus(page, workspace) {
   const files = page.locator('[data-files-page]:visible')
@@ -24,10 +31,45 @@ export async function checkMenus(page, workspace) {
     await body.click({ ...right, position: { x: 12, y: bounds.height - 12 } })
   }
 
+  // 鼠标与键盘都必须能从展开的路径浮层切换至当前目录菜单。
+  const title = files.locator('[data-path-label][data-files-path]')
+  const popup = page.locator('[data-folder-popup]:visible')
+  for (const open of [() => title.click(right), () => title.press('Shift+F10')]) {
+    await title.hover()
+    await popup.waitFor()
+    await open()
+    await command('Copy folder path').waitFor()
+    assert.equal(await popup.count(), 0)
+    assert.equal(await command('Open in sidebar').count(), 0)
+    await choose('Copy folder path')
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), workspace)
+  }
+
+  const body = files.locator('[data-files-body]')
+  const hidden = row(join(workspace, '.private.txt'))
+  const eye = files.locator('[data-files-show-hidden]')
+  assert.equal(await eye.getAttribute('aria-pressed'), 'false')
+  for (const shown of [false, true]) {
+    await body.press('Shift+F10')
+    await checkMenuMark(menu, 'Show hidden entries', shown)
+    assert.equal(await command('Open in sidebar').count(), 0)
+    await choose('Show hidden entries')
+    await hidden.waitFor({ state: shown ? 'hidden' : 'visible' })
+    assert.equal(await eye.getAttribute('aria-pressed'), String(!shown))
+  }
+
   const nested = row(join(workspace, 'nested'))
+  for (const saved of [false, true]) {
+    await nested.click(right)
+    await checkMenuMark(menu, 'Add to favorites', saved)
+    assert.equal(await command('Open in sidebar').count(), 0)
+    await choose('Add to favorites')
+  }
   if (await nested.getAttribute('aria-expanded') === 'false') await nested.click()
   const linked = join(workspace, 'nested', 'linked.txt')
   await row(linked).click(right)
+  await command('Copy').waitFor()
+  assert.equal(await command('Open in sidebar').count(), 0)
   await command('Copy').click()
   await choose('Project-relative path')
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'nested/linked.txt')
@@ -45,6 +87,7 @@ export async function checkMenus(page, workspace) {
   await files.locator('[data-files-root="' + empty + '"] [data-files-row="empty"]').waitFor()
   await blank()
   assert.equal(await menu.getByRole('menuitem', { name: 'Collapse all' }).isDisabled(), true)
+  assert.equal(await command('Open in sidebar').count(), 0)
   await choose('Copy folder path')
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), empty)
   await blank()
@@ -64,8 +107,8 @@ export async function checkMenus(page, workspace) {
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), join(workspace, 'nested'))
   await extra.click({ button: 'middle' })
   assert.equal(await tabs.count(), count)
-  const body = files.locator('[data-files-body]')
   await body.press('Shift+F10')
+  await checkMenuMark(menu, 'Show hidden entries', false)
   await choose('Collapse all')
   assert.equal(await nested.getAttribute('aria-expanded'), 'false')
 
@@ -73,10 +116,11 @@ export async function checkMenus(page, workspace) {
   await draft.click()
   await draft.pressSequentially('Draft before folder')
   await nested.click(right)
+  await checkMenuMark(menu, 'Add to favorites', false)
   await choose('Add to chat')
   await draft.locator('[data-composer-chip="reference"]').getByText('nested/', { exact: true }).waitFor()
   assert.match(await draft.textContent(), /Draft before folder/)
   await draft.press('Control+a')
   await draft.press('Backspace')
-  console.log('通过文件树定位、空目录、折叠、后台标签菜单和目录引用检查。')
+  console.log('通过路径浮层与右键菜单切换、隐藏项和收藏勾选、文件树定位、空目录、折叠、后台标签菜单和目录引用检查。')
 }

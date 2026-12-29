@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
+import { checkMenuMark } from './menu-web.mjs'
 
 /** 在新分栏内批量关闭文件，避免干扰其余场景留在原分栏的跨会话标签。 */
 export async function checkTabManagement(page, workspace) {
@@ -10,8 +11,9 @@ export async function checkTabManagement(page, workspace) {
   const pane = page.locator('[data-dockkit-pane]:visible').filter({ hasNot: original })
   const tabs = pane.locator('[data-dockkit-tab]')
   const menu = page.getByRole('menu')
-  async function choose(tab, label) {
+  async function choose(tab, label, checked) {
     await tab.click({ button: 'right' })
+    if (checked !== undefined) await checkMenuMark(menu, label, checked)
     await menu.getByText(label, { exact: true }).click()
     await menu.first().waitFor({ state: 'hidden' })
   }
@@ -25,7 +27,7 @@ export async function checkTabManagement(page, workspace) {
   }
   const nested = tabs.nth(1)
   const pinned = tabs.filter({ hasText: 'changes.txt' })
-  await choose(pinned, 'Pin Tab')
+  await choose(pinned, 'Pin Tab', false)
   await pinned.locator('[data-file-tab-pin]').waitFor()
   await choose(nested, 'Close Tabs to the Right')
   await tabs.filter({ hasText: 'lines.txt' }).waitFor({ state: 'detached' })
@@ -50,7 +52,7 @@ export async function checkTabManagement(page, workspace) {
   await choose(pinned, 'Close Unpinned File Tabs')
   assert.equal(await tabs.count(), 2)
   await guide.click(middle)
-  await choose(pinned, 'Unpin Tab')
+  await choose(pinned, 'Pin Tab', true)
   await pinned.locator('[data-file-tab-pin]').waitFor({ state: 'detached' })
   await pinned.click(middle)
   await pane.waitFor({ state: 'detached' })
