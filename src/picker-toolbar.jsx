@@ -71,13 +71,7 @@ export function PickerToolbar({ nav, access, ctx, t, browser, visibility, addres
   const home = level?.home ?? ctx.remote.$host?.home
   return <header className={css.header}>
     <h2 className={css.title}>{browser('browser.title')}</h2>
-    {mode === 'edit' && <div data-picker-address="">
-      <AddressEditor current={level?.path ?? home ?? ''} home={home} access={access} showHidden={visibility}
-        t={t} picker={address} go={(path, confirm) => load(path, { confirm })} onEdit={nav.reset}>
-        <Button size="sm" aria-label={browser('browser.cancel')} onClick={nav.browse}><IconCloseOutlineRegular size={16} /></Button>
-      </AddressEditor>
-    </div>}
-    <div data-picker-tools="" inert={mode !== 'browse'}>
+    <div data-picker-tools="" inert={mode === 'create'}>
       <div data-folder-nav="">
         <Tool t={t} action="back" icon={IconChevronLeftOutlineRegular} data-picker-action="back"
           disabled={history.index <= 0} onClick={() => move(history, change, history.index - 1)} />
@@ -87,10 +81,15 @@ export function PickerToolbar({ nav, access, ctx, t, browser, visibility, addres
           disabled={!parent} onClick={() => load(parent.path)} />
         <Tool t={browser} action="browser.home" icon={HomeIcon} data-picker-action="home" onClick={() => load()} />
       </div>
-      <Breadcrumbs {...{ level, load, edit, browser }} />
+      {mode === 'edit' ? <div data-picker-address="">
+        <AddressEditor current={level?.path ?? home ?? ''} home={home} access={access} showHidden={visibility}
+          t={t} picker={address} go={(path, confirm) => load(path, { confirm })} onEdit={nav.reset}>
+          <Button size="sm" aria-label={browser('browser.cancel')} onClick={() => nav.browse()}><IconCloseOutlineRegular size={16} /></Button>
+        </AddressEditor>
+      </div> : <Breadcrumbs {...{ level, load, edit, browser }} />}
       {level && <FavoriteStar data-current-star="" access={access} target={{ path: level.path, kind: 'directory' }} t={t} />}
     </div>
-    <div data-picker-tools="" inert={mode !== 'browse'}>
+    <div data-picker-tools="" inert={mode === 'create'}>
       <QuickFolders access={access} workspaces={ctx.workspaces.list} load={load} t={t} />
       <label data-picker-search="">
         <IconSearchOutlineRegular size={14} />

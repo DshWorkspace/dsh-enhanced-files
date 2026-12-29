@@ -18,7 +18,7 @@ function Folders({ nav, t }) {
   const id = useId()
   const { list, rows, active, selected, select, load, mode, filter } = nav
   return <div className={css.column} ref={list} data-picker-list="" data-modal-autofocus=""
-    tabIndex={0} role="listbox" aria-label={t('subfolders')} inert={mode !== 'browse'}
+    tabIndex={0} role="listbox" aria-label={t('subfolders')} inert={mode === 'create'}
     aria-activedescendant={active < 0 ? undefined : id + active}
     onClick={event => { if (event.target === list.current) select() }}>
     {!rows.length && !nav.loading && nav.level && <div className={css.status}>
@@ -125,9 +125,15 @@ export function DirectoryPicker({ ctx, access, visibility, t, browser, busy, onP
   }
   return <Modal open headless className={css.dialog} title={browser('browser.title')} onClose={cancel} shortcutModal={modal}>
     <div data-directory-picker="" data-picker-path={level?.path} onKeyDown={keydown} inert={busy}
-      onClick={event => {
-        // 编辑层外的空白和暂时禁用的浏览区都可收起输入框。候选与底部按钮自行处理点击。
-        if (editing && !event.target.closest('[data-picker-address], button')) nav.browse()
+      onClickCapture={event => {
+        // 在目标处理点击前撤销旧路径请求。候选、确认和取消仍由编辑器处理。
+        const { target } = event
+        if (!editing || !event.currentTarget.contains(target) ||
+            target.closest('[data-picker-address], [data-picker-confirm], [data-picker-cancel]')) return
+        const control = target.closest('button, [data-picker-search], [data-picker-row]')
+        // 空白点击只取消编辑，不再让下面的列表清除原选择。
+        if (!control) event.stopPropagation()
+        nav.browse(!control)
       }}
       onKeyDownCapture={event => {
         // 选词的 Enter 可能在 compositionend 之后才到达。让地址框和弹窗共享同一次判定。
@@ -151,7 +157,7 @@ export function DirectoryPicker({ ctx, access, visibility, t, browser, busy, onP
         {!creating && <>
           {canCreate && <Button variant="outline" data-picker-create="" aria-label={browser('browser.newFolder')}
             icon={<IconPlusOutlineRegular size={14} />}
-            disabled={!level || editing || loading} onClick={() => {
+            disabled={!level || loading} onClick={() => {
               nav.reset()
               setName('')
               nav.setMode('create')

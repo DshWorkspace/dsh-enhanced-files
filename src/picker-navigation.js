@@ -19,6 +19,7 @@ export function usePickerNavigation(workspace, visibility, onPicked, busy) {
   const list = useRef(null)
   const pending = useRef(null)
   const savedScroll = useRef(0)
+  const focusList = useRef(false)
   const rows = level?.entries.filter(row => visible(row, filter, hidden)) ?? []
   const selected = rows.find(row => row.path === selection)
   const active = rows.findIndex(row => row.path === focus)
@@ -55,6 +56,7 @@ export function usePickerNavigation(workspace, visibility, onPicked, busy) {
     else updated = visitRoot(updated, next.path)
     const saved = updated.entries[updated.index]
     savedScroll.current = previous?.scroll ?? saved.scroll ?? 0
+    focusList.current = true
     setHistory(updated)
     setFilter(saved.filter ?? '')
     setSelection(created ?? saved.selection)
@@ -67,7 +69,8 @@ export function usePickerNavigation(workspace, visibility, onPicked, busy) {
     if (level) list.current.scrollTop = savedScroll.current
   }, [level])
   useLayoutEffect(() => {
-    if (mode === 'browse' && level) list.current.focus({ preventScroll: true })
+    if (mode === 'browse' && focusList.current) list.current.focus({ preventScroll: true })
+    focusList.current = false
   }, [mode, level])
   useLayoutEffect(() => {
     if (active >= 0) list.current.children[active]?.scrollIntoView({ block: 'nearest' })
@@ -108,8 +111,10 @@ export function usePickerNavigation(workspace, visibility, onPicked, busy) {
     return () => pending.current?.abort()
   }, [])
 
-  function browse() {
+  // 主动取消时归还列表焦点，改点过滤框等控件时服从它们自己的聚焦行为。
+  function browse(restoreFocus = true) {
     reset()
+    focusList.current = restoreFocus
     setMode('browse')
     if (!level) void load()
   }

@@ -43,10 +43,14 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
-[data-picker-address] {
+[data-picker-address] { flex: 1; min-width: 0; }
+[data-picker-address] form { box-sizing: border-box; height: 28px; padding-right: 0; }
+
+/* 编辑只替换路径。候选放在两行工具栏下方，不遮挡导航、快捷入口和过滤框。 */
+[data-picker-options] {
   position: absolute;
   z-index: 1;
-  inset: 50px 14px auto;
+  inset: 100% 14px auto;
   padding: 4px;
   background: var(--dsw-alias-bg-layer-2);
   border-radius: var(--dsw-radius-md);
@@ -137,7 +141,7 @@
   [data-directory-picker] [data-picker-create] { width: 34px; padding: 0; }
   [data-directory-picker] > header, [data-directory-picker] > footer { padding: 8px; }
   [data-directory-picker] > header { gap: 4px; }
-  [data-picker-address] { inset: 36px 6px auto; }
+  [data-picker-options] { inset-inline: 6px; }
   [data-directory-picker] > header [data-folder-access] button { width: 28px; }
   [data-directory-picker] > footer { gap: 4px; flex-wrap: nowrap; }
   [data-directory-picker] [data-picker-cancel] { flex: none; }

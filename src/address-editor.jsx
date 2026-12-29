@@ -146,7 +146,7 @@ export function AddressEditor({ current, project, home, access, showHidden, go, 
     event.stopPropagation()
   }
 
-  return <>
+  const editor = (
     <form onSubmit={event => {
       event.preventDefault()
       // 选择器的 Enter 已区分跳转和提交。浏览器的隐式表单提交不能绕过输入法保护。
@@ -158,6 +158,8 @@ export function AddressEditor({ current, project, home, access, showHidden, go, 
         onChange={event => edit(event.target.value)} />
       {children}
     </form>
+  )
+  const options = <>
     {error && <p className={tree.note} role="alert">{error}</p>}
     <div data-folder-options={picker ? 'picker' : ''} id={listId} role="listbox" aria-label={t('addressMatches')} hidden={!rows.length}>
       {rows.map((row, index) => {
@@ -188,4 +190,7 @@ export function AddressEditor({ current, project, home, access, showHidden, go, 
     </div>
     {result?.truncated && <p className={tree.note}>{t('addressTruncated')}</p>}
   </>
+  return <>{editor}{picker
+    ? <div data-picker-options="" hidden={!error && !rows.length && !result?.truncated}>{options}</div>
+    : options}</>
 }
