@@ -185,6 +185,10 @@
 }
 
 [data-directory-picker] [data-picker-cancel] { margin-left: auto; }
+/* disabled 立即阻止提交。快速切换时不让按钮在两帧之间降到宿主禁用态的亮度。 */
+[data-picker-pending] :is([data-picker-parent], [data-picker-create], [data-picker-confirm]):disabled {
+  opacity: 1;
+}
 [data-picker-confirm] { max-width: 50%; min-width: 0; }
 [data-picker-confirm] span {
   overflow: hidden;

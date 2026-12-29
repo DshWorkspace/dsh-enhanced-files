@@ -74,16 +74,40 @@ export async function checkPickerConcurrency(page, picker, base) {
   assert.equal(await siblings.evaluate(node => node.scrollTop), scroll)
   assert.ok(await confirm.isEnabled())
 
+  // 读取开始就锁住确认，但短请求不应让三个按钮闪暗、空目录提示消失或加载字样闪现。
+  const appearance = () => picker.evaluate(node => ({
+    buttons: [...node.querySelectorAll('[data-picker-parent], [data-picker-create], [data-picker-confirm]')]
+      .map(button => getComputedStyle(button).opacity),
+    contents: node.querySelector('[data-picker-list="current"]').innerText,
+    status: node.querySelector('[role="status"]')?.innerText,
+  }))
+  const idle = await appearance()
+  assert.ok(idle.contents)
+  const loading = picker.getByRole('status').filter({ hasText: 'Loading' })
+  await holdListing(page, slow, () => row(slow).click(), async () => {
+    assert.ok(await confirm.isDisabled())
+    assert.deepEqual(await appearance(), idle)
+    await loading.waitFor()
+    assert.equal((await appearance()).contents, idle.contents)
+    await row(last).click()
+  })
+  await loading.waitFor({ state: 'hidden' })
+  assert.ok(await confirm.isEnabled())
+
   // 后退到上一次聚焦的左栏，在补读完成前开始过滤。恢复历史不能打断新输入。
   await siblings.press('ArrowUp')
   await jump(base)
   const filter = picker.locator('[data-picker-filter]')
+  const current = picker.locator('[data-picker-list="current"]')
+  let beforeParent
   await holdListing(page, group, () => picker.locator('[data-picker-action="back"]').click(), async () => {
     await target(last)
+    beforeParent = await current.boundingBox()
     await filter.click()
     await page.keyboard.press('x')
   })
   await parent(group).waitFor()
+  assert.equal((await current.boundingBox()).x, beforeParent.x, '父层补齐时当前目录不能从左栏跳到右栏')
   assert.ok(await filter.evaluate(el => el.matches(':focus') && el.value === 'x'))
   await filter.press('Escape')
 

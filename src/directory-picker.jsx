@@ -17,7 +17,7 @@ const modal = 'enhancedFiles.directoryPicker'
 export function DirectoryPicker({ ctx, access, visibility, t, browser, busy, onPicked, onCancel, useRemoteAccess }) {
   const canCreate = useRemoteAccess('directoryPicker/createDirectory')
   const nav = usePickerNavigation(ctx.uiWorkspace, visibility, onPicked, busy)
-  const { level, mode, parent, list, history, loading } = nav
+  const { level, mode, ancestor, list, history, loading, slow } = nav
   const [name, setName] = useState('')
   const address = useRef(null)
   const filter = useRef(null)
@@ -81,7 +81,7 @@ export function DirectoryPicker({ ctx, access, visibility, t, browser, busy, onP
   }
 
   const label = creating ? browser('browser.create') : editing ? t('pickerPath')
-    : level && level.crumbs.length > 1 && level.path !== level.home
+    : ancestor
       ? t('pickerSelect', { name: level.crumbs.at(-1).name }) : t('pickerHere')
   // Esc 可能落在 Modal 卡片上。交给宿主统一处理，逐层退出编辑或新建，最后才关闭选择器。
   const cancel = () => {
@@ -91,6 +91,7 @@ export function DirectoryPicker({ ctx, access, visibility, t, browser, busy, onP
   }
   return <Modal open headless className={css.dialog} title={browser('browser.title')} onClose={cancel} shortcutModal={modal}>
     <div data-directory-picker="" data-picker-path={level?.path} onKeyDown={keydown} inert={busy}
+      data-picker-pending={level && !creating && loading && !slow ? '' : undefined}
       onClickCapture={event => {
         // 在目标处理点击前撤销旧路径请求。候选、确认和取消仍由编辑器处理。
         const { target } = event
@@ -109,7 +110,7 @@ export function DirectoryPicker({ ctx, access, visibility, t, browser, busy, onP
       <PickerToolbar {...{ nav, access, ctx, t, browser, visibility, address, edit, filter }} />
       <div className={css.content} data-picker-content="">
         <div className={css.millerRow} data-picker-columns="">
-          {parent && <>
+          {ancestor && <>
             <PickerColumn side="parent" {...{ nav, t, browser }} />
             <span className={css.divider} />
           </>}
@@ -121,7 +122,7 @@ export function DirectoryPicker({ ctx, access, visibility, t, browser, busy, onP
                 onChange={event => { nav.reset(); setName(event.target.value) }} />
             </label>}
           </PickerColumn>
-          {!parent && <>
+          {!ancestor && <>
             <span className={css.divider} />
             <div data-picker-placeholder="">
               <IconFolderOpenRegular size={26} />
@@ -129,7 +130,7 @@ export function DirectoryPicker({ ctx, access, visibility, t, browser, busy, onP
             </div>
           </>}
         </div>
-        {loading && <span role="status" className={css.status + ' ' + css.loadingFloat}>{browser('browser.loading')}</span>}
+        {slow && <span role="status" className={css.status + ' ' + css.loadingFloat}>{browser('browser.loading')}</span>}
         {nav.error && <span className={css.error} role="alert">{nav.error}</span>}
       </div>
       {level && mode === 'browse' && <div data-picker-target={level.path}>

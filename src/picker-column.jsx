@@ -11,7 +11,7 @@ export function PickerColumn({ side, nav, t, browser, children }) {
   const level = parent ? nav.parent : nav.level
   const list = parent ? nav.parentList : nav.list
   const rows = parent ? nav.siblings : nav.rows
-  const name = level?.crumbs.at(-1).name
+  const name = parent ? nav.level.crumbs.at(-2).name : level?.crumbs.at(-1).name
   const active = rows.findIndex(row => row.path === nav.cursor[side])
   const creating = nav.mode === 'create'
   useLayoutEffect(() => {
@@ -39,6 +39,11 @@ export function PickerColumn({ side, nav, t, browser, children }) {
     event.stopPropagation()
   }
 
+  if (parent && !level) return <section data-picker-column={side}>
+    <div data-picker-heading=""><strong title={nav.ancestor}>{name}</strong></div>
+    {level === null && <span className={css.status} role="status">{t('pickerNoSiblings')}</span>}
+  </section>
+
   return <section data-picker-column={side}>
     {level && <div data-picker-heading="">
       <strong title={level.path}>{name}</strong>
@@ -52,7 +57,7 @@ export function PickerColumn({ side, nav, t, browser, children }) {
       tabIndex={0} role="listbox" aria-label={name ?? t('subfolders')} inert={creating}
       onFocus={() => { nav.focused.current = side }} onKeyDown={keydown}
       aria-activedescendant={active < 0 ? undefined : id + active}>
-      {!rows.length && !nav.loading && level && <div className={css.status}>
+      {!rows.length && level && <div className={css.status}>
         {t(nav.filter ? 'view.empty' : 'addressEmpty')}
       </div>}
       {rows.map((row, index) => {

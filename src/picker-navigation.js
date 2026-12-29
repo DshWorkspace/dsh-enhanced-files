@@ -3,6 +3,8 @@ import { visitRoot } from './folder-history.js'
 import { targetKey } from './quick-records.js'
 
 const key = path => targetKey({ kind: 'directory', path })
+// 和 DSH 原生目录选择器一致。短请求保留当前画面，操作权限仍从请求发出时就锁定。
+const slowScanDelay = 300
 
 function parentPath(level) {
   if (level && key(level.path) !== key(level.home)) return level.crumbs.at(-2)?.path
@@ -26,7 +28,9 @@ export function usePickerNavigation(workspace, visibility, onPicked, busy) {
   const [filter, setFilter] = useState('')
   const [cursor, setCursor] = useState({})
   const [error, setError] = useState()
-  const [loading, setLoading] = useState(false)
+  const [scan, setScan] = useState('idle')
+  const loading = scan !== 'idle'
+  const ancestor = parentPath(level)
   const [mode, setMode] = useState('browse')
   const list = useRef(null)
   const parentList = useRef(null)
@@ -41,22 +45,23 @@ export function usePickerNavigation(workspace, visibility, onPicked, busy) {
   const siblings = useMemo(() => parent?.entries.filter(row =>
     hidden || !row.hidden || row === parent.current) ?? [], [parent, hidden])
 
-  // 地址直达时不等待左栏。切换位置或卸载即取消补读，父层不可用也不影响已读到的目录。
+  // 先按真实祖先固定两栏，再补读左栏。undefined 表示尚未读到，null 表示没有可用的同级列表。
   useLayoutEffect(() => {
-    const path = parentPath(level)
-    if (!path || parent) return
+    if (!ancestor || parent !== undefined) return
     const request = new AbortController()
-    workspace.listDirectory(path, request.signal).then(result => {
-      if (!request.signal.aborted) setParent(parentWithCurrent(result, level))
-    }, () => { /* 父层可能没有列目录权限，此时只展示当前目录。 */ })
+    workspace.listDirectory(ancestor, request.signal).then(result => {
+      if (!request.signal.aborted) setParent(parentWithCurrent(result, level) ?? null)
+    }, () => {
+      if (!request.signal.aborted) setParent(null)
+    })
     return () => request.abort()
-  }, [level, parent, workspace])
+  }, [level, ancestor, parent, workspace])
 
   function reset() {
     landing.current.waitForParent = false
     pending.current?.abort()
     pending.current = null
-    setLoading(false)
+    setScan('idle')
     setError(undefined)
   }
 
@@ -122,7 +127,10 @@ export function usePickerNavigation(workspace, visibility, onPicked, busy) {
     const request = new AbortController()
     const { signal } = request
     pending.current = request
-    setLoading(true)
+    setScan('pending')
+    const timer = setTimeout(() => {
+      if (!signal.aborted) setScan('slow')
+    }, slowScanDelay)
     try {
       if (create) {
         path = await workspace.createDirectory(path, create)
@@ -136,9 +144,10 @@ export function usePickerNavigation(workspace, visibility, onPicked, busy) {
     } catch (reason) {
       if (!signal.aborted) setError(reason?.rpcError?.message ?? reason?.message ?? String(reason))
     } finally {
+      clearTimeout(timer)
       if (!signal.aborted) {
         pending.current = null
-        setLoading(false)
+        setScan('idle')
       }
     }
   }
@@ -162,13 +171,13 @@ export function usePickerNavigation(workspace, visibility, onPicked, busy) {
   }
 
   return {
-    level, list, rows, parent, parentList, siblings, cursor, focused, point, filter, history, change,
+    level, list, rows, ancestor, parent, parentList, siblings, cursor, focused, point, filter, history, change,
     setFilter(text) {
       if (level) reset()
       setCursor(current => ({ ...current, current: undefined }))
       setFilter(text)
     },
-    mode, setMode, loading, error, reset, browse, load,
+    mode, setMode, loading, slow: scan === 'slow', error, reset, browse, load,
     confirm() {
       if (!busy && !loading && level) onPicked(level.path)
     },
