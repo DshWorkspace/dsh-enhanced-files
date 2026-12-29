@@ -22,6 +22,13 @@ export async function checkFileToolbar(page, home, workspace) {
   const file = join(folder, 'linked.txt')
   const star = direct(folder)
 
+  // 收藏夹是导航入口，图标跟随标签文字，只有已收藏的目标使用强调色。
+  const entryColors = await action('favorites').evaluate(button => ({
+    icon: getComputedStyle(button.querySelector('svg')).fill,
+    label: getComputedStyle(button.querySelector('span')).color,
+  }))
+  assert.equal(entryColors.icon, entryColors.label)
+
   const alias = join(workspace, 'alias.mp4')
   await entry(alias).click({ button: 'right' })
   await menu.getByText('Add to favorites', { exact: true }).click()
@@ -55,6 +62,7 @@ export async function checkFileToolbar(page, home, workspace) {
   await row(folder).locator('[data-folder-action=enter]').first().click()
   await root(folder)
   assert.equal(await current.getAttribute('aria-pressed'), 'true')
+  assert.notEqual(await current.locator('svg').evaluate(icon => getComputedStyle(icon).fill), entryColors.icon)
   await current.click()
   await action('back').click()
   await root(workspace)

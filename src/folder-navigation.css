@@ -65,10 +65,6 @@
   font-size: 12px;
 }
 
-[data-folder-access] [data-folder-action="favorites"] svg {
-  color: var(--dsw-alias-state-business-primary);
-}
-
 [data-folder-host="page"] [data-files-reload] { grid-area: 2 / 3; }
 [data-folder-host="page"] [data-files-search-toggle] { grid-area: 2 / 4; }
 [data-folder-handoff] { grid-area: 2 / 5; gap: 4px; }
