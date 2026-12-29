@@ -8,6 +8,10 @@
 
 发版前通过 [Trusted Publishing](https://docs.npmjs.com/trusted-publishers/) 授权 `DshWorkspace/dsh-enhanced-files` 的 `build.yml` 直接发布，新绑定须在两天内完成首次发布，无需长期令牌。仅首次建包时将 GitHub 仓库变量 `SKIP_NPM_PUBLISH` 设为 `true`，手动发布 GitHub Release 的安装包。完成绑定后删除该变量，后续标签自动发布。
 
+## 目录选择交互对比
+
+根目录依赖就绪后，在 `docs/experiments/directory-picker` 运行 `npm ci` 和 `npm run build`，用浏览器打开仓库下的 `artifacts/directory-picker/index.html`。页面用示例数据比较三种点击方式，不连接 DSH，也不随插件发布。指定 `CHROMIUM_BIN` 或 `FIREFOX_BIN` 后在同一目录运行 `npm test`。
+
 ## 隔离浏览器验收
 
 先生成安装包，再运行 `npm run test:web`。指定 `DSH_BIN` 为目标版本的 dsh 可执行文件，`CHROMIUM_BIN` 为 Chromium 可执行文件。脚本在本项目的 `.runtime` 下创建独立 Profile，使用本地模型响应并在退出时清理。目录系统打开操作在浏览器拦截，核对请求目标和进入、定位的区别。打开方式测试模拟 Windows 桌面和应用列表，核对刷新页面和切换主机时的查询次数，并验证手动刷新、后台更新与失败时的菜单行为。
