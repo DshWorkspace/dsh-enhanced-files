@@ -91,9 +91,7 @@ export function DirectoryPicker({ ctx, access, visibility, t, browser, busy, onP
     // 菜单用 Portal 挂在对话框外，按键仍会沿 React 组件树冒泡。
     if (!event.currentTarget.contains(event.target) || event.defaultPrevented || busy) return
     const { key, target } = event
-    if (key === 'Escape' && mode !== 'browse') {
-      if (!event.repeat && !(creating && loading)) nav.browse()
-    } else if (key === 'Enter' && (event.ctrlKey || (creating && target.matches('input')))) {
+    if (key === 'Enter' && (event.ctrlKey || (creating && target.matches('input')))) {
       if (!event.repeat) confirm()
     } else if (mode !== 'browse' || event.ctrlKey || event.altKey || event.metaKey) return
     else if (target === filter.current) {
@@ -119,13 +117,18 @@ export function DirectoryPicker({ ctx, access, visibility, t, browser, busy, onP
 
   const label = creating ? browser('browser.create') : editing ? t('pickerPath')
     : selected ? t('pickerSelect', { name: selected.name }) : t('pickerHere')
+  // Esc 可能落在 Modal 卡片上。交给宿主统一处理，逐层退出编辑或新建，最后才关闭选择器。
   const cancel = () => {
     if (busy || (creating && loading)) return
-    if (creating) nav.browse()
-    else onCancel()
+    if (mode === 'browse') onCancel()
+    else nav.browse()
   }
   return <Modal open headless className={css.dialog} title={browser('browser.title')} onClose={cancel} shortcutModal={modal}>
     <div data-directory-picker="" data-picker-path={level?.path} onKeyDown={keydown} inert={busy}
+      onClick={event => {
+        // 编辑层外的空白和暂时禁用的浏览区都可收起输入框。候选与底部按钮自行处理点击。
+        if (editing && !event.target.closest('[data-picker-address], button')) nav.browse()
+      }}
       onKeyDownCapture={event => {
         // 选词的 Enter 可能在 compositionend 之后才到达。让地址框和弹窗共享同一次判定。
         if (composition.current.guards(event.nativeEvent)) event.stopPropagation()
