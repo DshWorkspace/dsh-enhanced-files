@@ -373,6 +373,19 @@ async function checkFileLinks(page, workspace, external, rpc, launches) {
   await page.locator('[data-textpreview-unsupported]:visible').waitFor()
   const title = page.locator('[data-textpreview-path]:visible').filter({ hasText: '历史版本.mp4' })
   await checkMenu(title, 'Show in folder', { path: archive, action: 'reveal' })
+  // 项目内的链接指向项目外，标题和标签都应按实际文件提供复制格式。
+  const tab = page.locator('[data-dockkit-tab][aria-selected="true"]:visible')
+  for (const item of [title, tab]) {
+    await item.click({ button: 'right' })
+    await option('Copy full path').click()
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), archive)
+    await item.click({ button: 'right' })
+    await option('Copy as').click()
+    await option('Name').waitFor()
+    assert.equal(await option('Project-relative path').count(), 0)
+    await option('Home-relative path (~)').click()
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), '~/outside.dir/归档.mp4')
+  }
   await link('Workspace root').click()
   await checkMenu(tree.getByText('alias.mp4', { exact: true }), 'Open in default application', { path })
   await page.unroute(apps, unavailable)
@@ -416,7 +429,6 @@ async function checkFileLinks(page, workspace, external, rpc, launches) {
   await Promise.all([page.waitForRequest(rpc), page.locator('[data-open-path-open][aria-label="Run"]:visible').first().click()])
   assert.deepEqual(launches.at(-1), { path: exe })
   await checkMenu(program, 'Run', { path: exe })
-  const tab = page.locator('[data-dockkit-tab][aria-selected="true"]:visible')
   await tab.click({ button: 'right' })
   await Promise.all([page.waitForRequest(rpc), option('Run').click()])
   assert.deepEqual(launches.at(-1), { path: exe })

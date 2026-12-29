@@ -111,7 +111,7 @@ export async function checkFileToolbar(page, home, workspace) {
   assert.equal(await input.evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd)), directory)
   await input.press('Escape')
   await title.click({ button: 'right' })
-  await menu.getByText('Copy folder path', { exact: true }).click()
+  await menu.getByText('Copy full path', { exact: true }).click()
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), directory)
   await title.press('ArrowDown')
   await popup.locator('[data-history-current]').waitFor()

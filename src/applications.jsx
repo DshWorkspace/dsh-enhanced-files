@@ -10,7 +10,8 @@ import { adaptPreview } from './preview-slots.js'
 const header = 'sidebar.right.tab.document.actions'
 const empty = 'sidebar.right.tab.document.unpreviewable'
 const associationKey = name + '.associations'
-const menuPaths = new WeakMap()
+// 同一次手势的系统打开和各个复制格式使用同一个 Host 解析结果。
+export const menuPaths = new WeakMap()
 
 // 与右键和标题栏共用宿主提供的打开、桌面可用性与反馈，插件不自行启动应用。
 export function nativePathActions(ctx) {

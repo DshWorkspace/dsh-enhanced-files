@@ -1,7 +1,6 @@
 import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
-import { resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import { observePathLabels } from './labels.js'
-import { formatPath } from './path.js'
+import { installPathCopies } from './path-copy.js'
 import { defaults, name } from './preferences.js'
 import { Preferences, dictionaries } from './settings.js'
 import { installApplications } from './applications.jsx'
@@ -13,7 +12,7 @@ const fields = Object.keys(defaults).filter(field => field !== 'temporaryPreview
 export const inject = ['sessions', 'workspaces', 'slots', 'remote', 'locale']
 
 /** 接入宿主会话上下文。显示和复制共享路径规则，各自读取所属的会话。 */
-function installPathLabels(ctx, config) {
+function installPaths(ctx, config, legacy) {
   const getOptions = () => Object.fromEntries(fields.map(field => [field, config?.[field]?.get() ?? defaults[field]]))
   const getHome = () => ctx.remote.$host?.home
   const directoryOf = id => id === undefined ? undefined : sessionDirectory(ctx.sessions, id)
@@ -21,7 +20,7 @@ function installPathLabels(ctx, config) {
     : ctx.workspaces.list.getSnapshot().items.find(workspace => workspace.sessionIds.includes(id))?.path
       ?? ctx.sessions.list.getSnapshot().byId[id]?.cwd
 
-  ctx.effect(() => {
+  if (!legacy) ctx.effect(() => {
     let labels
     function refresh() {
       if (!getOptions().simplifyPaths) {
@@ -44,38 +43,14 @@ function installPathLabels(ctx, config) {
     }
   }, 'simplify-path: display')
 
-  ctx.inject(['contextMenus'], child => {
-    const t = child.locale.bind(name)
-    for (const target of ['file', 'directory', 'workspace']) {
-      child.effect(() => child.contextMenus.register({
-        id: `${name}.${target}`,
-        target,
-        order: 110,
-        resolve({ sessionId, path, hostId }) {
-          if (hostId !== undefined) return []
-          const { simplifyPaths, copySimplifiedPath } = getOptions()
-          if (!simplifyPaths || !copySimplifiedPath) return []
-          return [{
-            id: 'copySimplifiedPath', label: t('copy'), failureLabel: t('copyFailed'),
-            async run() {
-              const resolved = resolveWorkspacePath(directoryOf(sessionId), path)
-              const options = { ...getOptions(), preserveProjectRoot: target === 'directory' }
-              await navigator.clipboard.writeText(formatPath(resolved, projectOf(sessionId), getHome(), options))
-              child.contextMenus.notify(t('copied'), true)
-            },
-          }]
-        },
-        observe: () => [config.simplifyPaths, config.copySimplifiedPath],
-      }), 'simplify-path: path clipboard menu')
-    }
-  })
+  ctx.inject(['contextMenus'], child => installPathCopies(child, config, legacy, projectOf, directoryOf))
 }
 
-/** 「简化文件路径」在启动图中时沿用其显示和复制行为，避免两个观察者反复改写同一文本。 */
+/** 「简化文件路径」在启动图中时沿用其显示和复制开关，避免两个观察者反复改写同一文本。 */
 export function apply(ctx, config) {
   ctx.effect(() => ctx.locale.register(name, dictionaries))
   const legacy = window.__DSH_BOOT__?.entries?.some(entry => entry.id === 'dsh-simplify-path')
-  if (!legacy) installPathLabels(ctx, config)
+  installPaths(ctx, config, legacy)
   installFolders(ctx, config)
   installApplications(ctx)
   installHtmlImages(ctx)

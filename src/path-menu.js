@@ -12,6 +12,7 @@ import { requestDirectory } from './folder-view.js'
 import { openInstaller, pluginArchivePath } from './plugin-install.js'
 import { FileInstaller } from './file-installer.jsx'
 import { name } from './preferences.js'
+import { pathCopyItems } from './path-copy.js'
 import { installSidebarMenus } from './sidebar-menus.js'
 
 // 同一路径可以分别出现在聊天、标题、树和多个标签。按 DSH 捕获的目标对象关联操作，
@@ -178,6 +179,21 @@ export function installPathMenus(ctx, access) {
     return ctx.remote.workspaceFiles.stat(sessionId, usesLocation ? { path } : path, signal).catch(() => null)
   }
   const checked = new WeakMap()
+  // 直接右击文件与右击文件标签共用解析结果，复制和系统操作都指向同一文件。
+  const fileTarget = async (target, signal) => {
+    const { sessionId, path } = target
+    const result = await stat(target, signal)
+    if (signal.aborted) return
+    if (namesDirectory(result?.error)) return { kind: 'directory', value: { sessionId, path } }
+    const link = result?.error?.code === 'workspace-file/not-regular-file' && result.error.details.kind === 'symlink'
+    const resolved = link && await resolveFileLink(ctx, target, signal)
+    if (signal.aborted) return
+    // 原生菜单各自对真实路径做 stat。安装插件仍要求原路径本身是普通文件。
+    const value = { ...target, path: resolved || path }
+    if (origins.has(target)) origins.set(value, origins.get(target))
+    checked.set(value, result)
+    return localFileMenu(value, resolved || result?.value?.absolutePath)
+  }
   // 普通文件的「在侧边栏打开」由 DSH 贡献。只过滤已停靠面板中相同目标的展示项，
   // 保留聊天、浮窗、远程主机以及需先解析为真实路径才能预览的符号链接。
   adaptPreview(ctx, 'shell.overlay', 'context-menu', Native => function MenuOverlay(props) {
@@ -186,12 +202,12 @@ export function installPathMenus(ctx, access) {
     const file = target?.kind === 'file' && target.value
     const redundant = file?.paneId && checked.get(file)?.ok &&
       panesOf(ctx.sidebarRight).some(pane => pane.host === 'dock' && pane.id === file.paneId)
-    const actions = file ? fileMenuItems(items) : items
+    const actions = pathCopyItems(file ? fileMenuItems(items) : items, target?.kind)
     const visible = { ...state, items: redundant ? actions.filter(item => item.id !== 'open-in-app.file/sidebar') : actions }
     return createElement(Native, { ...props, useStore: select => select(visible) })
   })
   installFolderMenu(ctx)
-  installSidebarMenus(ctx, access, origins)
+  installSidebarMenus(ctx, access, origins, fileTarget)
   installPluginMenu(ctx, (target, signal) => checked.has(target) ? checked.get(target) : stat(target, signal))
   ctx.effect(() => {
     const root = ctx.slots.hostFace().root
@@ -204,21 +220,12 @@ export function installPathMenus(ctx, access) {
       cancel()
       // 远程目标由原生菜单携带 hostId 处理，不能按同名本机路径解析符号链接或安装。
       if (target.kind !== 'file' || target.value.hostId !== undefined) return open(target, point, opener)
-      const { sessionId, path } = target.value
       const request = new AbortController()
       pending = request
-      const result = await stat(target.value, request.signal)
-      if (request.signal.aborted) return
-      const link = result?.error?.code === 'workspace-file/not-regular-file' && result.error.details.kind === 'symlink'
-      const resolved = link && await resolveFileLink(ctx, target.value, request.signal)
+      const resolved = await fileTarget(target.value, request.signal)
       if (request.signal.aborted) return
       pending = undefined
-      if (namesDirectory(result?.error)) return open({ kind: 'directory', value: { sessionId, path } }, point, opener)
-      // 原生菜单各自对真实路径做 stat。安装插件仍要求原路径本身是普通文件。
-      const value = { ...target.value, path: resolved || path }
-      if (origins.has(target.value)) origins.set(value, origins.get(target.value))
-      checked.set(value, result)
-      open(localFileMenu(value, resolved || result?.value?.absolutePath), point, opener)
+      open(resolved, point, opener)
     }
     // 文件树和预览标题也可能指向符号链接。目录行保留原绑定和所属页的导航操作。
     function attach() {

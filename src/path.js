@@ -67,6 +67,36 @@ export function formatPath(value, project, home, options = defaults) {
   return options.windowsBackslashes ? windows.replaceAll('/', '\\') : windows
 }
 
+function mountedPath(path) {
+  return `/mnt/${path[0].toLowerCase()}/${path.slice(3).replaceAll('\\', '/')}`
+}
+
+/** 复制格式各自取真实路径作为基准，不能用标题里的省略结果。根目录下名称与相对路径相同时只列后者。 */
+export function copyFormats(path, project, home) {
+  const formats = {}
+  const normalized = absolutePath(path)
+  if (!normalized) return formats
+  const seen = new Set([path])
+  const add = (id, value) => {
+    if (!value || seen.has(value)) return
+    seen.add(value)
+    formats[id] = value
+  }
+  const relative = inside(normalized, project)
+  if (relative !== undefined) add('copyRelative', relative || '.')
+  // POSIX 文件名可以包含反斜杠。仅 Windows 路径已在上面统一分隔符。
+  add('copyName', normalized.path.replace(/\/+$/, '').split('/').at(-1))
+  if (home) {
+    const abbreviated = formatPath(path, undefined, home, { convertWslPaths: false })
+    if (abbreviated === '~' || abbreviated.startsWith('~/')) add('copyHome', abbreviated)
+  }
+  if (drive.test(path) || wslDrive.test(path)) {
+    add('copyWindows', formatPath(path, undefined, undefined, { windowsBackslashes: true }))
+    if (drive.test(path)) add('copyWsl', mountedPath(path))
+  }
+  return formats
+}
+
 /** DSH 的专用路径标签也可能已由宿主转成相对路径，可直接补上项目相对前缀。 */
 export function formatFilePath(value, project, home, options) {
   const path = formatPath(value, project, home, options)
@@ -124,7 +154,7 @@ function addressPath(path, current, home) {
     path = path.length === 1 ? home : resolveWorkspacePath(home, path.slice(2))
   }
   if (drive.test(path) && current.startsWith('/') && !current.startsWith('//')) {
-    path = `/mnt/${path[0].toLowerCase()}/${path.slice(3).replaceAll('\\', '/')}`
+    path = mountedPath(path)
   }
   return folderSteps(resolveWorkspacePath(current, path)).at(-1)?.path
 }

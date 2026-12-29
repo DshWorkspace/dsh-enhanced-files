@@ -115,7 +115,7 @@ export async function checkMarkdown(page, full = false) {
     assert.equal(await pageTop(), 0)
     await open('Preview guide')
     await link('Line').click({ button: 'right' })
-    await page.getByRole('menu').getByText('Copy file path', { exact: true }).waitFor()
+    await page.getByRole('menu').getByText('Copy full path', { exact: true }).waitFor()
     await page.keyboard.press('Escape')
     await link('Line').click({ button: 'middle' })
     assert.equal(await tabs.count(), count + 1)
