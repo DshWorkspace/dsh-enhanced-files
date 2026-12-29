@@ -112,9 +112,7 @@ export function folderSteps(value) {
   return steps
 }
 
-/** 只解析用户在地址栏提交的文本。真实文件名来自树节点，不应被去空格或当作缩写。 */
-export function folderInput(text, current, home) {
-  let path = text.trim().replace(/^"(.+)"$/, '$1')
+function addressPath(path, current, home) {
   if (!path) return
   if (/^~(?:[/\\]|$)/.test(path)) {
     if (!home) return
@@ -124,4 +122,45 @@ export function folderInput(text, current, home) {
     path = `/mnt/${path[0].toLowerCase()}/${path.slice(3).replaceAll('\\', '/')}`
   }
   return folderSteps(resolveWorkspacePath(current, path)).at(-1)?.path
+}
+
+/** 只解析用户在地址栏提交的文本。真实文件名来自树节点，不应被去空格或当作缩写。 */
+export function folderInput(text, current, home) {
+  return addressPath(text.trim().replace(/^"(.+)"$/, '$1'), current, home)
+}
+
+/** 拆出用户仍在输入的末段。相对路径的项目根候选只用于显式选择，不改变直接回车的基准。 */
+export function addressLevels(text, current, project, home) {
+  let draft = text.trimStart().replace(/^"(.*?)"?$/, '$1')
+  if (!draft) return []
+  if (drive.test(draft) || networkShare.test(draft) || absolutePath(current)?.windows || draft.startsWith('~\\')) {
+    draft = draft.replaceAll('\\', '/')
+  }
+  const split = draft === '~' || draft === '..' ? draft.length : draft.lastIndexOf('/') + 1
+  const head = draft.slice(0, split) || '.'
+  const prefix = draft.slice(split)
+  const result = []
+  for (const base of [current, project]) {
+    if (!base) continue
+    const path = addressPath(head, base, home)
+    if (!path || result.some(level => level.path === path)) continue
+    const parent = absolutePath(path)
+    const root = [base, project].find(dir => inside(parent, dir) !== undefined) ?? path
+    result.push({ root, path, prefix, fromProject: base !== current })
+  }
+  return result
+}
+
+/** 文件名可以真的以 :42 或 #L42 结尾。仅在完整路径不存在时拆分行号。 */
+export async function inspectAddress(path, request, signal) {
+  const { value, status } = await request({ path, inspect: true }, signal)
+  if (value) return { path, kind: value.type }
+  if (status !== 404 || signal.aborted) return
+  const suffix = location.exec(path)
+  if (!suffix) return
+  const line = Number(suffix[0].match(/\d+/)[0])
+  if (!Number.isSafeInteger(line) || line < 1) return
+  const file = path.slice(0, suffix.index)
+  const result = await request({ path: file, inspect: true }, signal)
+  if (result.value?.type === 'file') return { path: file, kind: 'file', line }
 }

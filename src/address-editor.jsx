@@ -1,0 +1,145 @@
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives'
+import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
+import { childPath } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/store.ts'
+import tree from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/FileTree.module.css'
+import { addressLevels, folderInput, inspectAddress } from './path.js'
+import { requestDirectory } from './folder-view.js'
+
+/** 面包屑和输入框都只查询指定父目录的直接子项。文本变化后不展示、不接受旧候选。 */
+function useMatches(levels, showHidden, directoriesOnly) {
+  const includeHidden = useSyncExternalStore(showHidden.subscribe, showHidden.getSnapshot)
+  const [result, setResult] = useState()
+  useEffect(() => {
+    if (!levels?.length) return
+    const request = new AbortController()
+    const timer = setTimeout(async () => {
+      const listings = await Promise.all(levels.map(({ root, path, prefix }) =>
+        requestDirectory({ root, path, completion: { prefix, includeHidden, directoriesOnly } }, request.signal)))
+      if (request.signal.aborted) return
+      const rows = listings.flatMap(({ value }, index) => {
+        const { path, fromProject } = levels[index]
+        return value?.entries.map(({ type, name }) => ({ path: childPath(path, name), name, kind: type, fromProject })) ?? []
+      })
+      setResult({ levels, rows, truncated: listings.some(list => list.value?.truncated), failed: !listings[0].value })
+    }, directoriesOnly ? 0 : 120)
+    return () => {
+      clearTimeout(timer)
+      request.abort()
+    }
+  }, [levels, includeHidden, directoriesOnly])
+  return result?.levels === levels ? result : undefined
+}
+
+export function Subfolders({ path, showHidden, go, stepProps, t }) {
+  const levels = useMemo(() => [{ root: path, path, prefix: '' }], [path])
+  const result = useMatches(levels, showHidden, true)
+  if (!result) return null
+  return <div data-folder-options="">
+    {result.rows.map(row => <button type="button" key={row.path} data-folder-child={row.path}
+      className={tree.action} {...stepProps(row.path)} onClick={() => go(row.path)}>
+      <FileTypeIcon kind="folder" size={16} /><span className={tree.name}>{row.name}</span>
+    </button>)}
+    {!result.rows.length && <p className={tree.note}>{t(result.failed ? 'denied' : 'addressEmpty')}</p>}
+    {result.truncated && <p className={tree.note}>{t('addressTruncated')}</p>}
+  </div>
+}
+
+/** 仅在确认打开时查询完整目标。无效路径和失效请求都不能替换当前目录或其前进记录。 */
+export function AddressEditor({ current, project, home, access, showHidden, go, t, children }) {
+  const [draft, setDraft] = useState(current)
+  const [hidden, setHidden] = useState(true)
+  const [selected, select] = useState(-1)
+  const [error, setError] = useState()
+  const input = useRef(null)
+  const pending = useRef(null)
+  const listId = useId()
+  const { enabled, favorites, recent } = useSyncExternalStore(access.subscribe, access.getSnapshot)
+  const levels = useMemo(() => enabled && !hidden ? addressLevels(draft, current, project, home) : undefined,
+    [draft, current, project, home, enabled, hidden])
+  const result = useMatches(levels, showHidden, false)
+  const rows = useMemo(() => {
+    if (!levels) return []
+    if (levels.length) return result?.rows ?? []
+    const saved = [...favorites, ...recent]
+    return [...new Map(saved.map(item => [item.path, item])).values()]
+  }, [levels, favorites, recent, result])
+  const active = rows[selected]
+  useLayoutEffect(() => {
+    if (active) document.getElementById(listId + selected)?.scrollIntoView({ block: 'nearest' })
+  }, [listId, active, selected])
+  useLayoutEffect(() => () => pending.current?.abort(), [enabled])
+
+  function edit(text) {
+    pending.current?.abort()
+    setError()
+    setDraft(text)
+    setHidden(false)
+    select(-1)
+  }
+
+  async function open(path) {
+    if (!path) return
+    pending.current?.abort()
+    const request = new AbortController()
+    pending.current = request
+    setHidden(true)
+    select(-1)
+    let missing = false
+    const target = await inspectAddress(path, async (body, signal) => {
+      const response = await requestDirectory(body, signal)
+      missing = response.status === 404
+      return response
+    }, request.signal)
+    if (request.signal.aborted) return
+    if (target) go(target.path, target.kind, target.line)
+    else {
+      input.current.focus()
+      setError(t(missing ? 'addressMissing' : 'addressDenied'))
+    }
+  }
+
+  function key(event) {
+    if (event.nativeEvent.isComposing) return
+    if (event.key === 'Escape' && rows.length) {
+      select(-1)
+      setHidden(true)
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      setHidden(false)
+      if (rows.length) {
+        const step = event.key === 'ArrowDown' ? 1 : -1
+        select(active ? (selected + step + rows.length) % rows.length : step === 1 ? 0 : rows.length - 1)
+      }
+    } else if (event.key === 'Tab' && !event.shiftKey && rows.length) {
+      const row = active ?? rows[0]
+      edit(row.kind === 'file' || row.path.endsWith('/') ? row.path : row.path + '/')
+    } else return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+
+  return <>
+    <form onSubmit={event => {
+      event.preventDefault()
+      open(active?.path ?? folderInput(draft, current, home))
+    }}>
+      <input ref={input} name="path" role="combobox" value={draft} autoComplete="off" spellCheck="false"
+        aria-label={t('address')} aria-controls={listId} aria-autocomplete="list" aria-expanded={rows.length > 0}
+        aria-activedescendant={active && listId + selected} aria-invalid={!!error} onKeyDown={key}
+        onChange={event => edit(event.target.value)} />
+      {children}
+    </form>
+    {error && <p className={tree.note} role="alert">{error}</p>}
+    <div data-folder-options="" id={listId} role="listbox" aria-label={t('addressMatches')} hidden={!rows.length}>
+      {rows.map((row, index) => <button type="button" key={row.path} id={listId + index} role="option"
+        title={row.path} data-folder-suggestion={row.path} tabIndex={-1} aria-selected={index === selected}
+        className={tree.action} onMouseDown={event => event.preventDefault()} onClick={() => open(row.path)}>
+        {row.kind === 'directory' ? <FileTypeIcon kind="folder" size={16} /> : <FileTypeIcon path={row.path} size={16} />}
+        <span className={tree.name}>{row.name ?? (workspaceTitleOf(row.path) || row.path)}</span>
+        {row.fromProject && <small>{t('addressProject')}</small>}
+        {(row.fromProject || !row.name) && <small className={tree.name}>{row.path}</small>}
+      </button>)}
+    </div>
+    {result?.truncated && <p className={tree.note}>{t('addressTruncated')}</p>}
+  </>
+}

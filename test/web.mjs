@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { chromium } from 'playwright-core'
 import pkg from '../package.json' with { type: 'json' }
+import { checkQuick, checkCrossSession, checkQuickSource } from './quick-web.mjs'
+import { checkMenus } from './menu-web.mjs'
 import { checkLabelUpdates } from './labels-web.mjs'
 import { prepareFiles, fileLinks, checkDirectories, checkPreview, checkApplications } from './files-web.mjs'
 import { startCodexFixture, verifyCodexTurnChanges } from './codex-fixture.mjs'
@@ -216,6 +218,7 @@ try {
     const checkCodexFiles = async () => {
       await checkMarkdown(page)
       await checkDirectories(page, alpha, external)
+      await checkQuickSource(page, alpha)
       await checkPluginInstall(page, alpha)
     }
     await verifyCodexTurnChanges(page, codex.literalCode, checkCodexFiles)
@@ -246,6 +249,8 @@ try {
   await checkMarkdown(page, true)
   if (process.env.FIREFOX_BIN) await checkFirefoxMarkdown(url, runtime)
   await checkDirectories(page, alpha, external)
+  await checkQuick(page, alpha, betaWorkspace)
+  await checkMenus(page, alpha, external)
   // 回到项目后由宿主继续观察目录。没有点击刷新，新增和删除也应反映在树上。
   const watched = join(alpha, 'watch-fixture.txt')
   const observed = page.locator('[data-files-page]:visible').getByText('watch-fixture.txt', { exact: true })
@@ -266,6 +271,7 @@ try {
     console.log('通过与「简化文件路径」共存和复制简化路径去重检查。')
   } else await checkPathSettings()
   assert.deepEqual(pageErrors, [])
+  assert.deepEqual(logs.filter(message => message.includes('slot entry crashed')), [])
 
   async function checkPathSettings() {
     await chat.getByText('C:/Fixture Drive/report.txt', { exact: true }).waitFor()
@@ -477,9 +483,12 @@ try {
     console.log('通过真实 Git Worktree 的路径标签和双会话上下文。')
 
     await page.reload()
+    await checkCrossSession(page, alpha, betaWorkspace)
     await alphaSession.click()
     await checkChanges()
-    const filesTab = page.getByRole('tab').filter({ hasText: /^Files$/ })
+    // 停用后独立目录也由原生文件页绘制，须继续检查最初的工作区标签。
+    const filesId = await page.getByRole('tab').filter({ hasText: /^Files$/ }).getAttribute('data-dockkit-tab')
+    const filesTab = page.locator('[data-dockkit-tab="' + filesId + '"]:visible')
     await filesTab.click()
     await files.getByText('.private.txt', { exact: true }).waitFor()
     assert.equal(await eye.getAttribute('aria-pressed'), 'true')

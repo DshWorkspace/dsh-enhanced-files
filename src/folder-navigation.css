@@ -87,10 +87,33 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-[data-folder-popup] nav button + button::before {
-  margin-right: 8px;
+[data-folder-popup] [data-folder-children],
+[data-folder-options] small {
   color: var(--dsw-alias-label-tertiary);
-  content: '›';
+}
+
+[data-folder-options] {
+  max-width: min(468px, 100vw - 28px);
+  max-height: 32vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+[data-folder-options] button {
+  width: 100%;
+}
+
+[data-folder-options] button:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+[data-folder-popup] [data-folder-children][aria-expanded="true"],
+[data-folder-options] button[aria-selected="true"] {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+[data-folder-options] small {
+  white-space: nowrap;
 }
 
 [data-folder-popup] input {

@@ -1,3 +1,6 @@
+import { addressLabels } from './address-labels.js'
+import { quickLabels } from './quick-labels.js'
+import { menuLabels } from './menu-labels.js'
 import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 import { createElement as h, useState } from 'react'
 import { defaults } from './preferences.js'
@@ -6,9 +9,10 @@ import row from '@deepseek-ai/dsh-client-ui-theme/src/client/FontSizeRow.module.
 
 export const dictionaries = {
   zh: {
+    ...addressLabels.zh, ...quickLabels.zh, ...menuLabels.zh,
     anchorMissing: '未找到文档中的锚点',
     back: '后退', forward: '前进', up: '上一级', project: '回到项目', enter: '进入此目录', drillDown: '深入',
-    address: '输入目录路径', jump: '跳转到目录', searchFailed: '搜索未完成，请缩小搜索范围后重试。',
+    searchFailed: '搜索未完成，请缩小搜索范围后重试。',
     simplifyPaths: '简化路径', openFolder: '打开文件夹', denied: '无法读取该目录，请检查目录是否存在及主机访问权限。',
     legacy: '路径显示和复制由「简化文件路径」管理。如需在这里设置，请停用「简化文件路径」并刷新页面。',
     convertWslPaths: '转换 WSL 盘符路径',
@@ -25,9 +29,10 @@ export const dictionaries = {
     saveFailed: '无法保存路径显示设置',
   },
   en: {
+    ...addressLabels.en, ...quickLabels.en, ...menuLabels.en,
     anchorMissing: 'Anchor not found in this document',
     back: 'Back', forward: 'Forward', up: 'Up one level', project: 'Back to project', enter: 'Enter folder', drillDown: 'Drill down',
-    address: 'Enter folder path', jump: 'Go to folder', searchFailed: 'Search failed. Try a smaller folder.',
+    searchFailed: 'Search failed. Try a smaller folder.',
     simplifyPaths: 'Simplify paths', openFolder: 'Open folder', denied: 'Cannot read the folder. Check its location and host permissions.',
     legacy: 'Simplify paths controls how paths are displayed and copied. To use these settings, disable Simplify paths and refresh the page.',
     convertWslPaths: 'Convert WSL drive paths',

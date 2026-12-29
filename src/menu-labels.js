@@ -1,0 +1,14 @@
+export const menuLabels = {
+  zh: {
+    duplicateTab: '复制标签页', splitTab: '在另一分栏打开', newTab: '在新标签打开',
+    copyAs: '复制', copyName: '名称', copyRelative: '项目相对路径',
+    copyWindows: 'Windows 路径', copyWsl: 'WSL 路径',
+    searchHere: '在此目录搜索', collapseAll: '折叠全部', hideHidden: '不显示隐藏项',
+  },
+  en: {
+    duplicateTab: 'Duplicate tab', splitTab: 'Open in another pane', newTab: 'Open in new tab',
+    copyAs: 'Copy', copyName: 'Name', copyRelative: 'Project-relative path',
+    copyWindows: 'Windows path', copyWsl: 'WSL path',
+    searchHere: 'Search in this folder', collapseAll: 'Collapse all', hideHidden: 'Hide hidden files',
+  },
+}

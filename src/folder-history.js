@@ -20,12 +20,16 @@ export function visit(history, path, reveal) {
 }
 
 /** 重新点击聊天目录链接时响应新导航；仅切回标签时恢复之前的位置。 */
-export function historyFor(tab, initial, project) {
+export function historyFor(tab, initial, project, restored) {
   const { revision, params } = tab.navigation
   let history = histories.get(tab.signal)
   if (!history || history.initial !== initial || history.project !== project) {
     const projectPath = folderSteps(project).at(-1)?.path
     const root = project === initial ? project : folderSteps(initial).at(-1)?.path ?? initial
+    // 原生恢复的标签没有新的导航请求，也不应凭空增加一条后退历史。
+    if (!history && revision === 0 && restored) {
+      return { initial, project, projectPath, entries: [{ root: restored }], index: 0, revision }
+    }
     history = { initial, project, projectPath, entries: [{ root }], index: 0 }
   }
   if (history.revision === revision) return history

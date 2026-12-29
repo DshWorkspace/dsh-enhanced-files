@@ -9,9 +9,17 @@ import { requestDirectory } from './folder-view.js'
 import { openInstaller, pluginArchivePath } from './plugin-install.js'
 import { FileInstaller } from './file-installer.jsx'
 import { name } from './preferences.js'
+import { installSidebarMenus } from './sidebar-menus.js'
 
-// 同一路径可能出现在多个标签、聊天和标题中。只有列表行捕获了所属页的导航操作。
-const enterFolder = new WeakMap()
+// 同一路径可以分别出现在聊天、标题、树和多个标签。按 DSH 捕获的目标对象关联操作，
+// 不把组件回调写入可序列化的菜单目标，也不从当前选中标签猜测命令归属。
+const origins = new WeakMap()
+
+export function folderStepTarget(sessionId, path, enter) {
+  const value = { sessionId, path }
+  origins.set(value, { enter })
+  return { kind: 'directory', value }
+}
 
 // 按下时阻止自动滚动。Linux 上选区粘贴由 mouseup 触发，单独取消 auxclick 仍会改写搜索框。
 function preventMiddleDefault(event) {
@@ -33,12 +41,18 @@ export function middleClick(open) {
 }
 
 /** 只装饰 FileNavigator 为列表行生成的目标，保留原生文件类型、面板与键盘菜单绑定。 */
-export function folderRowMenu(trigger, enter, openInBackground) {
+export function folderRowMenu(trigger, enter, openInBackground, paneId, visibility, sessionId) {
   return {
+    paneId,
+    blank(path, commands) {
+      const value = { sessionId, path }
+      origins.set(value, { paneId, commands, visibility })
+      return trigger({ kind: 'directory', value })
+    },
     getTriggerProps(target, ...args) {
       const menu = trigger(target, ...args)
       const { kind, value } = target
-      if (kind === 'directory') enterFolder.set(value, enter)
+      origins.set(value, { paneId, enter })
       return { ...menu, ...middleClick(() => openInBackground(value.path, kind)) }
     },
   }
@@ -63,7 +77,7 @@ function installFolderMenu(ctx) {
   ctx.effect(() => menus.register({
     id: key, target: 'directory', order: 80,
     resolve(target) {
-      const enter = enterFolder.get(target)
+      const enter = origins.get(target)?.enter
       return enter ? [{ id: 'enter', icon: { key }, label: t('drillDown'), run: () => enter(target.path) }] : []
     },
   }))
@@ -130,7 +144,7 @@ function installPluginMenu(ctx, stat) {
 }
 
 /** Markdown 和工具卡经常只有路径。延迟到手势时才识别类型，不为历史中的每条链接发请求。 */
-export function installPathMenus(ctx) {
+export function installPathMenus(ctx, access) {
   const menus = ctx.contextMenus
   const method = ctx.typert.remotes.get('workspaceFiles/stat')
   const usesLocation = method.parameters.some(parameter => parameter.name === 'location')
@@ -144,6 +158,7 @@ export function installPathMenus(ctx) {
   }
   const checked = new WeakMap()
   installFolderMenu(ctx)
+  installSidebarMenus(ctx, access, origins)
   installPluginMenu(ctx, (target, signal) => checked.has(target) ? checked.get(target) : stat(target, signal))
   ctx.effect(() => {
     const root = ctx.slots.hostFace().root
@@ -168,6 +183,7 @@ export function installPathMenus(ctx) {
       if (namesDirectory(result?.error)) return open({ kind: 'directory', value: { sessionId, path } }, point, opener)
       // 原生菜单各自对真实路径做 stat。安装插件仍要求原路径本身是普通文件。
       const value = { ...target.value, path: resolved || path }
+      if (origins.has(target.value)) origins.set(value, origins.get(target.value))
       checked.set(value, result)
       open({ kind: 'file', value }, point, opener)
     }

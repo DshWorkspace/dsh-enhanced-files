@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict'
+import { join } from 'node:path'
+
+/** 在文件页测试原生菜单的扩展项。每次都从用户操作出发，检查目标实际落在对应目录或草稿。 */
+export async function checkMenus(page, workspace) {
+  const files = page.locator('[data-files-page]:visible')
+  const row = path => files.locator('[data-files-entry][data-files-path="' + path + '"] > div > button').first()
+  const menu = page.getByRole('menu')
+  const command = label => menu.getByText(label, { exact: true })
+  const choose = async label => {
+    await command(label).click()
+    await menu.first().waitFor({ state: 'hidden' })
+  }
+  const tabs = page.locator('[data-dockkit-tab]:visible')
+  const selected = page.locator('[data-dockkit-tab][aria-selected="true"]:visible')
+  const source = await selected.getAttribute('data-dockkit-tab')
+  const original = page.locator('[data-dockkit-tab="' + source + '"]:visible')
+  const count = await tabs.count()
+  const extra = tabs.nth(count)
+  const right = { button: 'right' }
+  const blank = async () => {
+    const body = files.locator('[data-files-body]')
+    const bounds = await body.boundingBox()
+    await body.click({ ...right, position: { x: 12, y: bounds.height - 12 } })
+  }
+
+  const nested = row(join(workspace, 'nested'))
+  if (await nested.getAttribute('aria-expanded') === 'false') await nested.click()
+  const linked = join(workspace, 'nested', 'linked.txt')
+  await row(linked).click(right)
+  await command('Copy').click()
+  await choose('Project-relative path')
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'nested/linked.txt')
+  await row(linked).click(right)
+  await choose('Reveal in file tree')
+  await files.locator('[data-files-path="' + linked + '"] button[aria-current="true"]').waitFor()
+  await original.click()
+  await extra.click({ button: 'middle' })
+
+  const empty = join(workspace, 'dsh-folder.tgz')
+  await row(empty).click(right)
+  await choose('Open in new background tab')
+  assert.equal(await selected.getAttribute('data-dockkit-tab'), source)
+  await extra.click()
+  await files.locator('[data-files-root="' + empty + '"] [data-files-row="empty"]').waitFor()
+  await blank()
+  assert.equal(await menu.getByRole('menuitem', { name: 'Collapse all' }).isDisabled(), true)
+  await choose('Copy folder path')
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), empty)
+  await blank()
+  await choose('Search in this folder')
+  await files.locator('[data-files-search]:visible').waitFor()
+
+  // 改变独立标签的浏览根，再从其他标签右击它。必须取它的当前位置。
+  await files.locator('[data-folder-action="up"]').click()
+  await files.locator('[data-files-root="' + workspace + '"]').waitFor()
+  await nested.click(right)
+  await choose('Drill down')
+  await files.locator('[data-files-root="' + join(workspace, 'nested') + '"]').waitFor()
+  await original.click()
+  await extra.click(right)
+  await command('Copy').click()
+  await choose('Copy folder path')
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), join(workspace, 'nested'))
+  await extra.click({ button: 'middle' })
+  assert.equal(await tabs.count(), count)
+  const body = files.locator('[data-files-body]')
+  await body.press('Shift+F10')
+  await choose('Collapse all')
+  assert.equal(await nested.getAttribute('aria-expanded'), 'false')
+
+  const draft = page.locator('[data-slot="main"] [contenteditable="true"]:visible')
+  await draft.click()
+  await draft.pressSequentially('Draft before folder')
+  await nested.click(right)
+  await choose('Add to chat')
+  await draft.locator('[data-composer-chip="reference"]').getByText('nested/', { exact: true }).waitFor()
+  assert.match(await draft.textContent(), /Draft before folder/)
+  await draft.press('Control+a')
+  await draft.press('Backspace')
+  console.log('通过文件树定位、空目录、折叠、后台标签菜单和目录引用检查。')
+}

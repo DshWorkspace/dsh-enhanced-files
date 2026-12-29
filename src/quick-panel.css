@@ -1,0 +1,116 @@
+/* 保留原生 Modal 外观。只有结果区滚动，筛选和最近记录开关保持可见。 */
+.dsh-quick-access[role="dialog"] {
+  width: min(660px, 100%);
+  height: min(560px, 100%);
+  padding: 0;
+}
+
+[data-quick-panel] {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: 1.5;
+}
+
+[data-quick-panel] > header {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px 8px;
+}
+
+[data-quick-heading],
+[data-quick-panel] > footer,
+[data-quick-recording] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+[data-quick-heading] h2 {
+  flex: none;
+  margin: 0 auto 0 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+[data-quick-results] {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 8px 12px;
+  flex: 1;
+}
+
+[data-quick-results] [role="status"] {
+  padding: 24px;
+  text-align: center;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+[data-quick-error] {
+  padding: 4px 18px;
+  color: var(--dsw-alias-state-error-primary);
+}
+
+[data-quick-caption] {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-right: auto;
+}
+
+[data-quick-source] {
+  flex: none;
+  max-width: 36%;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+
+[data-quick-panel] button:is([data-quick-more], [data-quick-star]) {
+  padding: 0;
+  width: 32px;
+  font-size: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+[data-quick-panel] [data-quick-star][aria-pressed="true"] {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+[data-quick-panel] > footer {
+  padding: 10px 18px;
+  border-top: .5px solid var(--dsw-alias-border-l3);
+}
+
+@media (max-width: 540px), (max-height: 420px) {
+  .dsh-quick-access[role="dialog"] {
+    width: min(660px, 100vw - 16px);
+    flex-shrink: 0;
+  }
+
+  [data-quick-panel] > header {
+    padding: 8px;
+    gap: 6px;
+  }
+
+  [data-quick-panel] [role="tab"] {
+    padding: 0;
+    font-size: clamp(11px, 3vw, 13px);
+  }
+
+  [data-quick-filter] {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  [data-quick-panel] > footer {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+}
