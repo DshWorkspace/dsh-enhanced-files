@@ -4,6 +4,7 @@ import { createFilesStore, childPath } from '@deepseek-ai/dsh-client-ui-sidebar-
 import { canOpenOf, filesFace } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/face.ts'
 import { defaultSearchPreferences } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/search-rules.ts'
 import { shareVisibility } from './hidden-files.jsx'
+import { restoreFolder } from './folder-state.js'
 import { endpoint } from './preferences.js'
 
 // 外部目录只在打开和手动刷新时读取，不在 Host 上建立常驻监听。
@@ -23,7 +24,8 @@ export async function requestDirectory(body, signal) {
 }
 
 /** 给当前目录单独绑定 DSH 的列表、搜索和取消逻辑。浏览根只存在于这一页。 */
-export function folderView(ctx, sessionId, root, visibility, t) {
+export function folderView(ctx, sessionId, entry, paneId, visibility, t) {
+  const { root } = entry
   const store = createFilesStore().create(sessionId)
   const preferences = createSnapshotStore(defaultSearchPreferences())
   shareVisibility(preferences, visibility)
@@ -60,10 +62,11 @@ export function folderView(ctx, sessionId, root, visibility, t) {
 
   // 内嵌的 FilesBody 读取会话列表，宿主的新版 FilesBody 和 FileNavigator 读取单会话和投影。
   // 两者只在本机独立浏览页内指向同一个根，不能继承工作区的投影或修改会话快照。
+  const lifetime = new AbortController()
   const session = { cwd: root }
   const directory = { byId: { [sessionId]: session }, projectionsBySession: {} }
   return {
-    ...face, links, lifetime: new AbortController(), actions: store.actions,
+    ...face, ...restoreFolder(entry, paneId, store, face, lifetime.signal), links, lifetime, actions: store.actions,
     useSessions: select => select(directory),
     useSession: select => select(session),
     useProjection: key => key === 'workingDirectory' ? root : undefined,

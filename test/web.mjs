@@ -12,6 +12,8 @@ import { promisify } from 'node:util'
 import { chromium } from 'playwright-core'
 import pkg from '../package.json' with { type: 'json' }
 import { checkQuick, checkCrossSession, checkQuickSource } from './quick-web.mjs'
+import { checkHistory } from './history-web.mjs'
+import { checkTabManagement } from './tab-web.mjs'
 import { checkMenus } from './menu-web.mjs'
 import { checkLabelUpdates } from './labels-web.mjs'
 import { prepareFiles, fileLinks, checkDirectories, checkPreview, checkApplications } from './files-web.mjs'
@@ -251,6 +253,8 @@ try {
   await checkDirectories(page, alpha, external)
   await checkQuick(page, alpha, betaWorkspace)
   await checkMenus(page, alpha, external)
+  await checkHistory(page, alpha)
+  await checkTabManagement(page, alpha)
   // 回到项目后由宿主继续观察目录。没有点击刷新，新增和删除也应反映在树上。
   const watched = join(alpha, 'watch-fixture.txt')
   const observed = page.locator('[data-files-page]:visible').getByText('watch-fixture.txt', { exact: true })
@@ -378,6 +382,8 @@ try {
     }
     const desktopViewport = page.viewportSize()
     await page.setViewportSize({ width: 420, height: desktopViewport.height })
+    // 宿主经 ResizeObserver 调整侧栏占宽，等布局提交后再测量文字与开关的实际间距。
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     for (const option of [convertWsl, backslashes, copySimplified]) {
       assert.deepEqual(await option.evaluate(preferenceLayout), expectedLayout)
     }

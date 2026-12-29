@@ -5,6 +5,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import css from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/FilesBody.module.css'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
+import { historyMenu, useFolderShortcuts } from './history-controls.js'
 import { folderSteps } from './path.js'
 import { AddressEditor, Subfolders } from './address-editor.jsx'
 import { folderStepTarget, middleClick } from './path-menu.js'
@@ -28,16 +29,18 @@ export function folderAccessory(enter, links, t, rowProps) {
   }
 }
 
-export function FolderTools({ history, change, enter, t, edit }) {
+export function FolderTools({ history, change, enter, t, edit, menu, files, info }) {
   const { project, entries, index } = history
   const { root } = entries[index]
   const parent = folderSteps(root).at(-2)?.path
+  const up = parent ? () => enter(parent, root) : undefined
+  useFolderShortcuts(files, info, edit, up)
   return <div data-folder-nav="">
     <Tool t={t} action="back" icon={IconChevronLeftOutlineRegular} disabled={!index}
-      onClick={() => change({ ...history, index: index - 1 })} />
+      {...historyMenu(menu, history, change, -1)} />
     <Tool t={t} action="forward" icon={IconChevronRightOutlineRegular} disabled={index + 1 === entries.length}
-      onClick={() => change({ ...history, index: index + 1 })} />
-    <Tool t={t} action="up" icon={IconChevronUpOutlineRegular} disabled={!parent} onClick={() => enter(parent, root)} />
+      {...historyMenu(menu, history, change, 1)} />
+    <Tool t={t} action="up" icon={IconChevronUpOutlineRegular} disabled={!parent} onClick={up} />
     <Tool t={t} action="project" icon={IconFolderOpenOutlineRegular} disabled={!project || project === root}
       onClick={() => enter(project)} />
     <Tool t={t} action="address" icon={IconEditOutlineRegular} onClick={edit} />
@@ -48,7 +51,7 @@ export function FolderTools({ history, change, enter, t, edit }) {
  * 跳转只取所属标签的原始路径，绝不反推被缩写的标题。
  */
 export function PathNavigation({ path, file, enter, t, home, children, tab, sessionId, menu,
-  project, access, showHidden, openBackground }) {
+  project, access, showHidden, openBackground, mouse }) {
   const host = useRef(null)
   const popup = useRef(null)
   const [editing, setEditing] = useState(false)
@@ -160,7 +163,7 @@ export function PathNavigation({ path, file, enter, t, home, children, tab, sess
     return { ...props, onContextMenu: showMenu, onKeyDown: showMenu,
       ...middleClick(() => openBackground(target, 'directory')) }
   }
-  return <div ref={host} data-folder-host={file ? 'preview' : 'page'}>
+  return <div ref={host} {...mouse} data-folder-host={file ? 'preview' : 'page'}>
     {children(() => setEditing(true))}
     {current && <div popover="manual" ref={popup} data-folder-popup="">
       {editing ? <AddressEditor current={current} project={project} home={home} t={t} go={go}

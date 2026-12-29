@@ -16,16 +16,20 @@ function collapse(files, paneId, tree, searching) {
   }
 }
 
+export function collapseCommand(files, paneId, pane) {
+  const search = pane?.search
+  const tree = search ? search.result?.tree : pane?.tree
+  return tree?.expanded.length > 1 ? () => collapse(files, paneId, tree, !!search) : undefined
+}
+
 /** 菜单只接收文件列表空白处的冒泡事件。行菜单已由 DSH 原生绑定阻止冒泡。 */
 export function FolderMenu({ rowMenu, files, children }) {
   const { paneId } = rowMenu
   const pane = files.useStore(state => state.byPane[paneId])
-  const search = pane?.search
-  const tree = search ? search.result?.tree : pane?.tree
   const menu = pane?.tree && rowMenu.blank(pane.tree.root, {
     refresh: () => files.refresh(paneId),
     search: () => files.focus(paneId),
-    collapse: tree?.expanded.length > 1 ? () => collapse(files, paneId, tree, !!search) : undefined,
+    collapse: collapseCommand(files, paneId, pane),
   })
   const blank = event => event.target.closest('[data-files-body]') &&
     !event.target.closest('button, input, textarea, [contenteditable="true"], [data-files-entry]')

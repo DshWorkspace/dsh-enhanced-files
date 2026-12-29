@@ -9,6 +9,8 @@ import { adaptPreview, localSessionFile, useSessionLocation } from './preview-sl
 import { folderRowMenu, installPathMenus } from './path-menu.js'
 import { HiddenToggle, installHiddenFiles } from './hidden-files.jsx'
 import { folderView } from './folder-view.js'
+import { installHistoryControls, historyMouse } from './history-controls.js'
+import { installTabManagement } from './tab-management.js'
 import { historyFor, remember, visit } from './folder-history.js'
 import { folderAccessory, FolderTools, PathNavigation } from './folder-navigation.jsx'
 import { FolderMenu } from './folder-menu.jsx'
@@ -18,6 +20,7 @@ import { openTarget } from './open-target.js'
 import { markdownSlots } from './markdown-preview.jsx'
 
 const actions = 'sidebar.right.tab.files.actions'
+const searchRequests = new WeakMap()
 const navigator = 'sidebar.files.navigator'
 const filesId = '@deepseek-ai/dsh-client-ui-sidebar-files'
 
@@ -50,19 +53,22 @@ function bindTree(entry) {
 
 // 文件页和独立页的 store 属于不同的组件生命周期。只在本层列表读取成功后记录访问。
 function FolderVisit({ files, info: { panel, tab }, root, access, sessionId, project, initial }) {
-  const ready = files.useStore(state => {
-    const tree = state.byPane[panel.id]?.tree
-    return tree?.root === root && tree.levels[root]?.kind === 'ready'
-  })
+  const pane = files.useStore(state => state.byPane[panel.id])
+  const ready = pane?.tree?.root === root && pane.tree.levels[root]?.kind === 'ready'
+  useEffect(() => {
+    if (ready) files.restore?.(pane)
+  }, [pane, ready, files.restore])
   useEffect(() => {
     if (!ready || tab.signal.aborted) return
     access.position(sessionId, tab, initial, project, root)
     if (tab.visible) access.visited({ path: root, kind: 'directory' })
   }, [ready, access, tab.id, tab.signal, tab.visible, sessionId, initial, project, root])
-  const search = tab.navigation.params?.focusSearch
+  const { params, revision } = tab.navigation
   useEffect(() => {
-    if (search && ready) files.focus(panel.id)
-  }, [search, ready, panel.id, files.focus])
+    if (!params?.focusSearch || !ready || searchRequests.get(tab.signal) === revision) return
+    searchRequests.set(tab.signal, revision)
+    files.focus(panel.id)
+  }, [params, revision, ready, tab.signal, panel.id, files.focus])
   return null
 }
 
@@ -73,13 +79,14 @@ function FolderPage({ ctx, initial, project, info, props, visibility, external, 
     return historyFor(tab, initial, project, saved?.kind === 'directory' ? saved.path : undefined)
   })
   useLayoutEffect(() => remember(tab, history), [tab, history])
-  const { root, reveal } = history.entries[history.index]
+  const entry = history.entries[history.index]
+  const { root, reveal } = entry
   const enter = useCallback((path, target) => change(current => visit(current, path, target)), [])
   // 项目本身保留原有树、监听和搜索偏好。其余位置按目录建立独立生命周期。
   const local = !external && root === project
   const { sessionId } = props
-  const view = useMemo(() => local ? undefined : folderView(ctx, sessionId, root, visibility, t),
-    [ctx, local, root, sessionId, visibility, t])
+  const view = useMemo(() => local ? undefined : folderView(ctx, sessionId, entry, info.panel.id, visibility, t),
+    [ctx, local, entry, info.panel.id, sessionId, visibility, t])
   useEffect(() => () => view?.lifetime.abort(), [view])
   const menu = props.useContextMenu()
   const openBackground = useCallback((path, kind, params) =>
@@ -98,13 +105,13 @@ function FolderPage({ ctx, initial, project, info, props, visibility, external, 
     slot === navigator ? { ...input, directoryView: view, accessory, rowMenu } : input, options)
   // 原生工作区的选择器和独立浏览的订阅使用不同的 React hooks，随浏览根一起换实例。
   return <PathNavigation key={root} path={root} enter={enter} t={t} home={ctx.remote.$host?.home}
-    {...{ menu, tab, sessionId, project, access, openBackground }} showHidden={visibility}>
+    mouse={historyMouse(history, change)} {...{ menu, tab, sessionId, project, access, openBackground }} showHidden={visibility}>
     {edit => <>
       <FolderVisit files={view ?? props} {...{ info, root, access, sessionId, project, initial }} />
       <Body {...props} {...view} t={files} useTabInfo={() => target}
       renderFactorySlot={renderFactorySlot}
       renderSlot={(slot, input) => <>
-        <FolderTools history={history} change={change} enter={enter} t={t} edit={edit} />
+        <FolderTools menu={menu} files={view ?? props} info={info} history={history} change={change} enter={enter} t={t} edit={edit} />
         {external ? <>
           <HiddenToggle visibility={visibility} t={files} />
           <DirectoryAction ctx={ctx} absolutePath={root} />
@@ -130,6 +137,8 @@ export function installFolders(ctx) {
     const visibility = installHiddenFiles(scope, scope.locale.bind('sidebarFiles'))
     const t = scope.locale.bind(name)
     installQuickEntry(scope, access, t)
+    installHistoryControls(scope, t)
+    const Pin = installTabManagement(scope, access, t)
     scope.slots.inject(actions, () => bindTree(scope.slots.hostFace().factoryOf(navigator)))
     const previewId = '@deepseek-ai/dsh-client-ui-sidebar-documentpreview'
     const ready = () => access.getSnapshot().ready
@@ -140,9 +149,9 @@ export function installFolders(ctx) {
           const file = localSessionFile(info.tab.contentId)
           const read = () => file && access.title(props.sessionId, info.tab.id)
           const title = useSyncExternalStore(access.subscribe, read)
-          if (!file) return <Native {...props} />
-          const tab = { ...info.tab, title: title || workspaceTitleOf(file.path) }
-          return <Native {...props} useTabInfo={() => ({ ...info, tab })} />
+          const tab = file ? { ...info.tab, title: title || workspaceTitleOf(file.path) } : info.tab
+          return <><Pin sessionId={props.sessionId} tabId={tab.id} />
+            <Native {...props} useTabInfo={() => ({ ...info, tab })} /></>
         })
     }
     adaptPreview(scope, 'sidebar.right.pane.tab', filesId, Native =>

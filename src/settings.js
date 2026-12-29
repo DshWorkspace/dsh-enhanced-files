@@ -1,3 +1,5 @@
+import { historyLabels } from './history-labels.js'
+import { tabLabels } from './tab-labels.js'
 import { addressLabels } from './address-labels.js'
 import { quickLabels } from './quick-labels.js'
 import { menuLabels } from './menu-labels.js'
@@ -9,7 +11,7 @@ import row from '@deepseek-ai/dsh-client-ui-theme/src/client/FontSizeRow.module.
 
 export const dictionaries = {
   zh: {
-    ...addressLabels.zh, ...quickLabels.zh, ...menuLabels.zh,
+    ...historyLabels.zh, ...tabLabels.zh, ...addressLabels.zh, ...quickLabels.zh, ...menuLabels.zh,
     anchorMissing: '未找到文档中的锚点',
     back: '后退', forward: '前进', up: '上一级', project: '回到项目', enter: '进入此目录', drillDown: '深入',
     searchFailed: '搜索未完成，请缩小搜索范围后重试。',
@@ -29,7 +31,7 @@ export const dictionaries = {
     saveFailed: '无法保存路径显示设置',
   },
   en: {
-    ...addressLabels.en, ...quickLabels.en, ...menuLabels.en,
+    ...historyLabels.en, ...tabLabels.en, ...addressLabels.en, ...quickLabels.en, ...menuLabels.en,
     anchorMissing: 'Anchor not found in this document',
     back: 'Back', forward: 'Forward', up: 'Up one level', project: 'Back to project', enter: 'Enter folder', drillDown: 'Drill down',
     searchFailed: 'Search failed. Try a smaller folder.',
