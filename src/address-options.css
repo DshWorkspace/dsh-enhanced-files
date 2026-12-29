@@ -3,6 +3,11 @@
   width: min(468px, 100vw - 28px);
 }
 
+[data-folder-options="picker"][role="listbox"] {
+  max-width: 100%;
+  width: 100%;
+}
+
 [data-folder-history] [data-history-current] {
   color: var(--dsw-alias-state-business-primary);
   background: var(--dsw-alias-interactive-bg-active);

@@ -8,9 +8,13 @@ export function visit(history, path, reveal) {
   const destination = folderSteps(path).at(-1)?.path
   // 原生工作区树按 Host 原拼写作为键。盘符分隔符或末尾斜线不应产生第二棵树。
   const root = destination === history.projectPath ? history.project : destination
-  if (!root) return history
+  return root ? visitRoot(history, root, reveal) : history
+}
+
+/** 选择器已拿到 Host 确认的绝对路径，同层刷新和返回时都保留其原始拼写。 */
+export function visitRoot(history, root, reveal) {
   const { entries, index } = history
-  if (entries[index].root === root) {
+  if (entries[index]?.root === root) {
     if (entries[index].reveal === reveal) return history
     return { ...history, entries: entries.with(index, { root, reveal }) }
   }

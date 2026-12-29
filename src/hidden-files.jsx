@@ -10,13 +10,13 @@ const actions = 'sidebar.right.tab.files.actions'
 const navigatorSlot = 'sidebar.files.navigator'
 
 /** 文件页和外部目录共用标题栏按钮，沿用原生文件导航的图标、快捷提示和按下状态。 */
-export function HiddenToggle({ visibility, t }) {
+export function HiddenToggle({ visibility, t, children, ...props }) {
   const shown = useSyncExternalStore(visibility.subscribe, visibility.getSnapshot)
   const label = t('search.showHidden')
   return <Tooltip label={label} side="bottom" delayMs={500}>
-    <button type="button" className={css.tool} data-files-show-hidden="" aria-label={label}
+    <button type="button" className={css.tool} data-files-show-hidden="" aria-label={label} {...props}
       aria-pressed={shown} onClick={() => visibility.set(!shown)}>
-      {shown ? <IconEyeOutlineRegular /> : <IconEyeOffOutlineRegular />}
+      {shown ? <IconEyeOutlineRegular /> : <IconEyeOffOutlineRegular />}{children}
     </button>
   </Tooltip>
 }

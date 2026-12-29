@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { FileTypeIcon, PathLabel } from '@deepseek-ai/dsh-client-ui-primitives'
 import { pathPartsOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { childPath } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/store.ts'
@@ -10,7 +10,7 @@ import { FavoriteStar } from './favorite-star.jsx'
 import './address-options.css'
 
 /** 面包屑和输入框都只查询指定父目录的直接子项。文本变化后不展示、不接受旧候选。 */
-function useMatches(levels, showHidden, directoriesOnly) {
+function useMatches(levels, showHidden, directoriesOnly, delay = 120) {
   const includeHidden = useSyncExternalStore(showHidden.subscribe, showHidden.getSnapshot)
   const [result, setResult] = useState()
   useEffect(() => {
@@ -25,18 +25,18 @@ function useMatches(levels, showHidden, directoriesOnly) {
         return value?.entries.map(({ type, name }) => ({ path: childPath(path, name), name, kind: type, fromProject })) ?? []
       })
       setResult({ levels, rows, truncated: listings.some(list => list.value?.truncated), failed: !listings[0].value })
-    }, directoriesOnly ? 0 : 120)
+    }, delay)
     return () => {
       clearTimeout(timer)
       request.abort()
     }
-  }, [levels, includeHidden, directoriesOnly])
+  }, [levels, includeHidden, directoriesOnly, delay])
   return result?.levels === levels ? result : undefined
 }
 
 export function Subfolders({ path, showHidden, go, stepProps, t }) {
   const levels = useMemo(() => [{ root: path, path, prefix: '' }], [path])
-  const result = useMatches(levels, showHidden, true)
+  const result = useMatches(levels, showHidden, true, 0)
   if (!result) return null
   return <div data-folder-options="">
     {result.rows.map(row => <button type="button" key={row.path} data-folder-child={row.path}
@@ -48,8 +48,8 @@ export function Subfolders({ path, showHidden, go, stepProps, t }) {
   </div>
 }
 
-/** 仅在确认打开时查询完整目标。无效路径和失效请求都不能替换当前目录或其前进记录。 */
-export function AddressEditor({ current, project, home, access, showHidden, go, t, children }) {
+/** 侧栏区分文件和目录。选择器仅补全目录，直接把跳转或确认目标交给 DSH 的目录接口校验。 */
+export function AddressEditor({ current, project, home, access, showHidden, go, t, children, picker, onEdit }) {
   const [draft, setDraft] = useState(current)
   const [hidden, setHidden] = useState(true)
   const [selected, select] = useState(-1)
@@ -60,17 +60,27 @@ export function AddressEditor({ current, project, home, access, showHidden, go, 
   const { enabled, favorites, recent } = useSyncExternalStore(access.subscribe, access.getSnapshot)
   const levels = useMemo(() => enabled && !hidden ? addressLevels(draft, current, project, home) : undefined,
     [draft, current, project, home, enabled, hidden])
-  const result = useMatches(levels, showHidden, false)
+  const result = useMatches(levels, showHidden, !!picker)
   const rows = useMemo(() => {
     if (!levels) return []
     if (levels.length) return result?.rows ?? []
     const starred = new Set(favorites.map(targetKey))
-    return [
+    const records = [
       ...favorites.map(item => ({ ...item, group: 'quickFavorites' })),
       ...recent.filter(item => !starred.has(targetKey(item))).map(item => ({ ...item, group: 'quickRecent' })),
     ]
-  }, [levels, favorites, recent, result])
+    return picker ? records.filter(row => row.kind === 'directory') : records
+  }, [levels, favorites, recent, result, picker])
   const active = rows[selected]
+  const target = () => active?.path ?? folderInput(draft, current, home)
+  useImperativeHandle(picker, () => ({
+    focus() {
+      input.current.focus({ preventScroll: true })
+      input.current.select()
+      return document.activeElement === input.current
+    },
+    confirm: () => open(target(), true),
+  }))
   useLayoutEffect(() => {
     if (active) document.getElementById(listId + selected)?.scrollIntoView({ block: 'nearest' })
   }, [listId, active, selected])
@@ -78,14 +88,22 @@ export function AddressEditor({ current, project, home, access, showHidden, go, 
 
   function edit(text) {
     pending.current?.abort()
+    onEdit?.()
     setError()
     setDraft(text)
     setHidden(false)
     select(-1)
   }
 
-  async function open(path) {
-    if (!path) return
+  async function open(path, confirm = false) {
+    if (!path) {
+      if (picker) {
+        input.current.focus()
+        setError(t('pickerAddress'))
+      }
+      return
+    }
+    if (picker) return go(path, confirm)
     pending.current?.abort()
     const request = new AbortController()
     pending.current = request
@@ -106,11 +124,15 @@ export function AddressEditor({ current, project, home, access, showHidden, go, 
   }
 
   function key(event) {
-    if (event.nativeEvent.isComposing) return
-    if (event.key === 'Escape' && rows.length) {
+    if (event.defaultPrevented || event.nativeEvent.isComposing) return
+    if (picker && event.key === 'Enter') {
+      open(target(), event.ctrlKey)
+    } else if (!picker && event.key === 'Escape' && rows.length) {
       select(-1)
       setHidden(true)
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      onEdit?.()
+      if (picker) setError()
       setHidden(false)
       if (rows.length) {
         const step = event.key === 'ArrowDown' ? 1 : -1
@@ -127,16 +149,17 @@ export function AddressEditor({ current, project, home, access, showHidden, go, 
   return <>
     <form onSubmit={event => {
       event.preventDefault()
-      open(active?.path ?? folderInput(draft, current, home))
+      // 选择器的 Enter 已区分跳转和提交。浏览器的隐式表单提交不能绕过输入法保护。
+      if (!picker) open(target())
     }}>
       <input ref={input} name="path" role="combobox" value={draft} autoComplete="off" spellCheck="false"
-        aria-label={t('address')} aria-controls={listId} aria-autocomplete="list" aria-expanded={rows.length > 0}
+        aria-label={t(picker ? 'pickerAddress' : 'address')} aria-controls={listId} aria-autocomplete="list" aria-expanded={rows.length > 0}
         aria-activedescendant={active && listId + selected} aria-invalid={!!error} onKeyDown={key}
         onChange={event => edit(event.target.value)} />
       {children}
     </form>
     {error && <p className={tree.note} role="alert">{error}</p>}
-    <div data-folder-options="" id={listId} role="listbox" aria-label={t('addressMatches')} hidden={!rows.length}>
+    <div data-folder-options={picker ? 'picker' : ''} id={listId} role="listbox" aria-label={t('addressMatches')} hidden={!rows.length}>
       {rows.map((row, index) => {
         const { name, directory } = pathPartsOf(row.path)
         return <Fragment key={targetKey(row)}>
@@ -153,7 +176,7 @@ export function AddressEditor({ current, project, home, access, showHidden, go, 
               </span>
               {row.fromProject && <small>{t('addressProject')}</small>}
             </button>
-            {row.group && <FavoriteStar access={access} target={row} t={t} data-address-star=""
+            {!picker && row.group && <FavoriteStar access={access} target={row} t={t} data-address-star=""
               onMouseDown={event => event.preventDefault()} onClickCapture={() => {
                 // 星标会重排分组。让输入框继续接收按键，不能沿用重排前的行号。
                 select(-1)

@@ -1,0 +1,145 @@
+/* 复用 DSH 目录弹窗的表头、目录行和底栏，只改变单栏布局与地址候选的摆放。 */
+[data-directory-picker] {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  font-size: 13px;
+  color: var(--dsw-alias-label-primary);
+}
+
+[data-directory-picker] > header {
+  position: relative;
+  padding-inline: 18px;
+}
+
+[data-picker-tools], [data-picker-search], [data-picker-address] form {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+[data-picker-crumbs], [data-picker-address] form, [data-picker-search] {
+  margin: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-sm);
+  min-width: 0;
+}
+
+[data-picker-crumbs], [data-picker-address] input {
+  flex: 1;
+}
+
+[data-picker-crumbs] nav button { flex: none; }
+[data-picker-crumbs] kbd {
+  color: var(--dsw-alias-label-tertiary);
+  margin-right: 8px;
+}
+
+[data-picker-search] {
+  flex: 0 1 200px;
+  margin-left: auto;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+[data-picker-address] {
+  position: absolute;
+  z-index: 1;
+  inset: 50px 14px auto;
+  padding: 4px;
+  background: var(--dsw-alias-bg-layer-2);
+  border-radius: var(--dsw-radius-md);
+  box-shadow: var(--dsw-elevation-prominent);
+}
+
+[data-picker-address] form, [data-picker-search]:focus-within {
+  border-color: var(--dsw-alias-state-business-primary);
+}
+
+[data-picker-address] input {
+  min-width: 0;
+  outline: none;
+  font: inherit;
+  color: inherit;
+  border: none;
+  background: transparent;
+}
+
+[data-picker-address] [data-folder-options] {
+  max-height: min(210px, 30dvh);
+}
+
+[data-picker-shortcut] {
+  display: flex;
+  flex-direction: column;
+  width: min(325px, 100vw - 80px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-picker-shortcut] [data-path-label] {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+[data-picker-new] {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+
+[data-picker-list] {
+  min-width: 0;
+  outline: none;
+  overscroll-behavior: contain;
+}
+
+[data-picker-row] { box-sizing: border-box; }
+[data-picker-row] > [data-picker-enter] {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  width: 32px;
+}
+
+[data-picker-list]:focus-visible [data-picker-row][data-active] {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+[data-directory-picker] [role="alert"] {
+  overflow: auto;
+  max-height: 4.5em;
+  overflow-wrap: anywhere;
+  padding-right: 0;
+}
+
+[data-directory-picker] [data-picker-action="hidden"] {
+  width: auto;
+  gap: 5px;
+  font: inherit;
+}
+
+[data-directory-picker] [data-picker-cancel] { margin-left: auto; }
+[data-picker-confirm] { max-width: 50%; min-width: 0; }
+[data-picker-confirm] span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px), (max-height: 440px) {
+  [data-picker-quick] span,
+  [data-picker-create] > span:last-child,
+  [data-picker-action="hidden"] span { display: none; }
+  [data-directory-picker] [data-picker-create] { width: 34px; padding: 0; }
+  [data-directory-picker] > header, [data-directory-picker] > footer { padding: 8px; }
+  [data-directory-picker] > header { gap: 4px; }
+  [data-picker-address] { inset: 36px 6px auto; }
+  [data-directory-picker] > header [data-folder-access] button { width: 28px; }
+  [data-directory-picker] > footer { gap: 4px; flex-wrap: nowrap; }
+  [data-directory-picker] [data-picker-cancel] { flex: none; }
+  [data-picker-row] { height: 36px; }
+}

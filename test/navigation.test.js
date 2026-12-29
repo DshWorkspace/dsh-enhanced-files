@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { folderInput, folderSteps } from '../src/path.js'
-import { historyFor, remember, visit } from '../src/folder-history.js'
+import { historyFor, remember, visit, visitRoot } from '../src/folder-history.js'
 import { localSessionFile, useSessionLocation } from '../src/preview-slots.js'
 import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 
@@ -69,4 +69,13 @@ test('回到 Windows 项目时交还原生树，使用 Host 的原始拼写', ()
   const first = historyFor({ signal: {}, navigation: { revision: 0 } }, cwd, cwd)
   assert.equal(first.entries.length, 1)
   assert.equal(visit(visit(first, 'C:/'), 'C:/Projects/Demo').entries.at(-1).root, cwd)
+})
+
+test('目录选择器从空历史起步，刷新当前层时保留 Host 的盘符拼写和前进分支', () => {
+  const root = 'D:\\项目'
+  const first = visitRoot({ entries: [], index: -1 }, root)
+  const child = visitRoot(first, root + '\\docs')
+  const back = { ...child, index: 0 }
+  assert.equal(visitRoot(back, root), back)
+  assert.deepEqual(back.entries.map(item => item.root), [root, root + '\\docs'])
 })

@@ -21,6 +21,12 @@ export function localDirectory(list, id) {
   return selectSessionDirectory(list, id)
 }
 
+/** 无需活动会话。选择器和快速访问只收录 Host 上有明确本机路径的工作区。 */
+export function localWorkspaces(items) {
+  return items.filter(item => !item.preview && !item.hostId && item.path && isAbsoluteWorkspacePath(item.path))
+    .map(({ path, title, sessionIds }) => ({ path, title: title || workspaceTitleOf(path), kind: 'directory', sessionIds }))
+}
+
 /** 只读取已经公布的布局，绝不为未激活的会话创建 occurrence。 */
 export function tabTarget(tab, list, positions) {
   const { sessionId, contentId, kind } = tab

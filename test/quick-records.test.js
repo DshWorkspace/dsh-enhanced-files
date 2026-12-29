@@ -1,11 +1,19 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
-import { distinctTitle, readRecords, recordKey, tabKey, tabTarget, updateTargets } from '../src/quick-records.js'
+import { distinctTitle, localWorkspaces, readRecords, recordKey, tabKey, tabTarget, updateTargets } from '../src/quick-records.js'
 import { historyFor } from '../src/folder-history.js'
 
 const list = { byId: { a: { cwd: '/a' }, b: { cwd: '/b' } }, projectionsBySession: {} }
 const tab = { kind: 'files', contentId: 'sidebar://files', sessionId: 'a', tabId: 'tab2' }
+
+test('工作区快捷入口包含无会话的本机项目，过滤预览、远程和无绝对路径的记录', () => {
+  const items = localWorkspaces([
+    { path: '/work/alpha', sessionIds: [] }, { path: 'D:\\test', title: '测试', sessionIds: ['s'] },
+    { path: '/other', hostId: 'h' }, { path: '/preview', preview: true }, {}, { path: 'local' },
+  ])
+  assert.deepEqual(items.map(item => [item.title, item.path]), [['alpha', '/work/alpha'], ['测试', 'D:\\test']])
+})
 
 test('标签当前位置按会话、资源和工作目录隔离，恢复不加入旧导航历史', () => {
   const positions = { [tabKey(tab)]: { initial: '/a', project: '/a', contentId: tab.contentId, path: '/a/docs' } }

@@ -15,6 +15,7 @@
 用同一份安装包分别在 DSH `0.3.0-rc.2` 和 `0.4.0-rc.1` 验收。构建依赖锁定的目录选择器和独立浏览控制器随客户端打包，不要求运行中的宿主导出这些模块。
 
 - 指定 `CODEX_PACK` 为 dsh-for-codex 普通版安装包，额外检查 Codex 与聚合模式。
+- 设置 `PICKER_ONLY=1` 单独检查目录选择器，额外验证大目录截断、提交工作区与编辑取消。此时可指定 `FIREFOX_BIN` 改用 Firefox。指定 `SEARCH_EVERYWHERE_PACK` 为 Search Everywhere 安装包检查斜杠按键共存，`PICKER_CAPTURE=1` 在 `.runtime` 保存布局截图。
 - 指定 `FIREFOX_BIN` 为 Playwright 对应的 Firefox 可执行文件，额外在 Firefox 检查原生 Markdown 预览。
 - 指定 `GLOBAL_TERMINAL_PACK` 为全局终端安装包，检查侧栏目录到真实终端的启动位置、进程独立性和失效目录。未指定时检查独立安装不显示该操作。
 - 指定 `REINSTALL_PROJECT` 为已运行 `npm run package:plugin` 的 dsh-plugin-reinstall 源码目录，复用其测试包验证右键直接安装、启用、同版本重装和不同路径升级后的实际运行结果。

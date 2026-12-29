@@ -21,6 +21,8 @@ import { FavoriteStar } from './favorite-star.jsx'
 import { FolderMenu } from './folder-menu.jsx'
 import { quickAccess } from './quick-access.js'
 import { installQuickEntry } from './quick-entry.jsx'
+import { registerPicker } from './picker-registration.js'
+import { DirectoryPicker } from './directory-picker.jsx'
 import { openTarget } from './open-target.js'
 import { markdownSlots } from './markdown-preview.jsx'
 
@@ -154,6 +156,12 @@ export function installFolders(ctx, config) {
     installPathMenus(scope, access)
     const visibility = installHiddenFiles(scope, scope.locale.bind('sidebarFiles'))
     const t = scope.locale.bind(name)
+    scope.inject(['shortcuts', 'remoteAccess'], child => {
+      const browser = child.locale.bind('directory-browser')
+      registerPicker(child, config.directoryPicker, access, function Picker({ open, busy, onPicked, onCancel, useRemoteAccess }) {
+        return open && <DirectoryPicker ctx={child} {...{ access, visibility, t, browser, busy, onPicked, onCancel, useRemoteAccess }} />
+      })
+    })
     installQuickEntry(scope, access, t)
     installHistoryControls(scope, t)
     const preview = installTemporaryPreview(scope, config, access, t)

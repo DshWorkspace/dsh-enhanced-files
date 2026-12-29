@@ -10,13 +10,13 @@ import { FavoriteIcon, FavoriteStar } from './favorite-star.jsx'
 import { folderSteps } from './path.js'
 import './folder-navigation.css'
 
-function HomeIcon() {
+export function HomeIcon() {
   return <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true">
     <path d="M2.5 8.5 10 2l7.5 6.5V17a1 1 0 0 1-1 1H12v-6H8v6H3.5a1 1 0 0 1-1-1Z" />
   </svg>
 }
 
-function Tool({ action, t, icon: Icon, children, ...props }) {
+export function Tool({ action, t, icon: Icon, children, ...props }) {
   const label = t(action)
   return <Tooltip label={label} side="bottom" delayMs={500}>
     <button type="button" className={css.tool} data-folder-action={action}

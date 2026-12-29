@@ -1,9 +1,13 @@
 export const name = 'dsh-enhanced-files'
 export const endpoint = '/api/dsh-enhanced-files'
-export const defaults = Object.freeze({
-  temporaryPreview: false,
+export const pathPreferences = Object.freeze({
   simplifyPaths: true,
   convertWslPaths: true,
   windowsBackslashes: false,
   copySimplifiedPath: true,
+})
+export const defaults = Object.freeze({
+  directoryPicker: true,
+  temporaryPreview: false,
+  ...pathPreferences,
 })

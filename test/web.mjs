@@ -9,9 +9,10 @@ import { createInterface } from 'node:readline'
 import { setTimeout } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { chromium } from 'playwright-core'
+import { chromium, firefox } from 'playwright-core'
 import pkg from '../package.json' with { type: 'json' }
 import { checkQuick, checkCrossSession, checkQuickSource } from './quick-web.mjs'
+import { checkPicker, checkPickerSource, checkNativePicker } from './picker-web.mjs'
 import { checkMultiselect } from './multiselect-web.mjs'
 import { checkView } from './view-web.mjs'
 import { checkTemporaryPreview } from './preview-web.mjs'
@@ -33,6 +34,7 @@ const dsh = process.env.DSH_BIN ?? 'dsh'
 const chromiumPath = process.env.CHROMIUM_BIN
 const codexPack = process.env.CODEX_PACK
 const terminalPack = process.env.GLOBAL_TERMINAL_PACK
+const pickerOnly = process.env.PICKER_ONLY === '1'
 const pack = resolve(process.argv[2] ?? join(root, 'artifacts', `${pkg.name}-${pkg.version}.tgz`))
 await mkdir(runtime, { recursive: true })
 const home = await mkdtemp(join(runtime, 'web-'))
@@ -46,6 +48,7 @@ const secondChangedFile = join(alpha, 'nested', 'name with spaces.txt')
 const wslPath = '/mnt/c/Fixture Drive/report.txt'
 const plainWslPath = '/mnt/d/report.txt'
 const logs = []
+const pageErrors = []
 const git = (...args) => command('git', args, { cwd: alpha, env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' } })
 
 async function seedWorkspaces() {
@@ -144,7 +147,7 @@ let codex
 let host
 let browser
 let page
-try {
+async function runWeb() {
   await seedWorkspaces()
   await prepareFiles(alpha, external)
   await prepareMarkdown(root, alpha)
@@ -159,6 +162,8 @@ try {
     ...process.env,
     PATH: `${dirname(dsh)}${delimiter}${process.env.PATH}`,
     DSH_HOME: home, HOME: home, CODEX_HOME: join(home, 'codex'), XDG_DATA_HOME: join(home, '.local'),
+    // 测试 Host 的 Web 浏览后端，避免在有桌面的 Linux 上唤起系统选择窗口。
+    DISPLAY: '', WAYLAND_DISPLAY: '',
     TMPDIR: join(home, 'tmp'),
     // CLI 初始化和 Web 安装使用同一仓库。跨 Profile 共享硬链接会因 ctime 变化触发 DSH 热重载。
     CI: '1', PNPM_HOME: join(home, 'pnpm'),
@@ -173,6 +178,7 @@ try {
   if (terminalPack) packages.push(resolve(terminalPack))
   if (reinstall) packages.push(reinstall.pack)
   if (process.env.LEGACY_PACK) packages.push(resolve(process.env.LEGACY_PACK))
+  if (process.env.SEARCH_EVERYWHERE_PACK) packages.push(resolve(process.env.SEARCH_EVERYWHERE_PACK))
   const installed = await command(dsh, ['plugin', '--profile', 'web', 'add', ...packages], {
     // Codex 夹具只回放本地 RPC。明确跳过依赖脚本，pnpm 11 不再因 protobufjs 未获构建授权而中止。
     cwd: root, env: codex ? { ...environment, pnpm_config_ignore_scripts: 'true' } : environment, timeout: 180_000,
@@ -191,13 +197,16 @@ try {
   host = running.host
   const url = await running.url
 
-  browser = await chromium.launch({ executablePath: chromiumPath, headless: true, env: { ...process.env, TMPDIR: runtime } })
-  await checkLabelUpdates(browser)
-  const context = await browser.newContext({ viewport: { width: 1440, height: 950 }, locale: 'en-US', permissions: ['clipboard-read', 'clipboard-write'] })
+  const useFirefox = pickerOnly && process.env.FIREFOX_BIN
+  browser = await (useFirefox ? firefox : chromium).launch({
+    executablePath: useFirefox || chromiumPath, headless: true, env: { ...process.env, TMPDIR: runtime },
+  })
+  if (!pickerOnly) await checkLabelUpdates(browser)
+  const context = await browser.newContext({ viewport: { width: 1440, height: 950 }, locale: 'en-US',
+    permissions: useFirefox ? [] : ['clipboard-read', 'clipboard-write'] })
   page = await context.newPage()
   const terminalInput = terminalPack && observeTerminalInput(page)
   page.setDefaultTimeout(14_000)
-  const pageErrors = []
   page.on('pageerror', error => pageErrors.push(error.message))
   if (process.env.DEBUG_WEB) page.on('pageerror', e => console.error(e.stack))
   if (process.env.DEBUG_WEB) {
@@ -237,19 +246,23 @@ try {
       await checkQuickSource(page, alpha)
       await checkPluginInstall(page, alpha)
     }
-    await verifyCodexTurnChanges(page, codex.literalCode, checkCodexFiles)
+    await checkPickerSource(page, home)
+    if (!pickerOnly) await verifyCodexTurnChanges(page, codex.literalCode, checkCodexFiles)
     const aggregate = new URL(native)
     aggregate.searchParams.set('mode', 'aggregate')
     // 通过聚合入口自己的当前会话恢复逻辑打开同一条历史。新 Profile 默认会自动建立原生草稿。
     await page.evaluate(() => localStorage.setItem('dsh.aggregate.sessions.current', JSON.stringify({ sessionId: 'codex:codex-path-fixture' })))
     await page.goto(aggregate.href)
-    await checkCodexFiles()
+    await checkPickerSource(page, home)
+    if (!pickerOnly) await checkCodexFiles()
     await page.goto(native.href)
-    console.log('通过 dsh-codex 的历史文件变更列表、差异标题、展开更多文件和工作树选择器。')
+    if (!pickerOnly) console.log('通过 dsh-codex 的历史文件变更列表、差异标题、展开更多文件和工作树选择器。')
   }
   const tree = page.getByRole('tree')
   // 初始草稿插入列表后其他工作区会下移，等待它占位再悬停。
   await tree.locator('[data-row-key^="session:"]').first().waitFor()
+  await checkPicker(page, home, alpha, pickerOnly)
+  if (pickerOnly) return
   const alphaRow = tree.getByText('Alpha', { exact: true })
   await tree.getByText('Windows paths', { exact: true }).hover()
   await page.getByText('C:/Fixture Drive', { exact: true }).waitFor()
@@ -297,8 +310,6 @@ try {
     await page.getByText(/Simplify paths controls path display and the home-relative copy option/).waitFor()
     console.log('通过与「简化文件路径」共存和复制简化路径去重检查。')
   } else await checkPathSettings()
-  assert.deepEqual(pageErrors, [])
-  assert.deepEqual(logs.filter(message => message.includes('slot entry crashed')), [])
 
   async function checkPathSettings() {
     await chat.getByText('C:/Fixture Drive/report.txt', { exact: true }).waitFor()
@@ -553,6 +564,7 @@ try {
     await nativeSwitch.click()
     await page.getByRole('switch', { name: 'Enable Enhanced Files', checked: false, exact: true }).waitFor()
     await alphaSession.click()
+    await checkNativePicker(page)
     await chat.getByRole('button', { name: `${textFile}:42`, exact: true }).nth(1).waitFor()
     await chat.getByText('Preview README', { exact: true }).first().click()
     const readme = page.locator('[data-document-markdown]:visible')
@@ -571,6 +583,12 @@ try {
     await files.getByText('.private.txt', { exact: true }).waitFor()
     console.log('通过配置持久化和停用后的原始路径恢复。')
   }
+}
+
+try {
+  await runWeb()
+  assert.deepEqual(pageErrors, [])
+  assert.deepEqual(logs.filter(message => message.includes('slot entry crashed')), [])
 } catch (error) {
   if (process.env.DEBUG_WEB) {
     if (page) {

@@ -7,12 +7,14 @@ import { quickLabels } from './quick-labels.js'
 import { menuLabels } from './menu-labels.js'
 import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 import { createElement as h, useState } from 'react'
-import { defaults } from './preferences.js'
+import { defaults, pathPreferences } from './preferences.js'
 
 import row from '@deepseek-ai/dsh-client-ui-theme/src/client/FontSizeRow.module.css'
 
 export const dictionaries = {
   zh: {
+    directoryPicker: '增强目录选择器', pickerAddress: '输入目录路径', pickerProjects: '已有项目',
+    pickerHere: '选择此目录', pickerSelect: '选择「{name}」', pickerPath: '选择此路径',
     ...viewLabels.zh, ...multiselectLabels.zh,
     temporaryPreview: '临时预览标签页', temporaryHint: '临时预览，双击保留', keepPreview: '保留预览标签',
     ...historyLabels.zh, ...tabLabels.zh, ...addressLabels.zh, ...quickLabels.zh, ...menuLabels.zh,
@@ -30,6 +32,8 @@ export const dictionaries = {
     saveFailed: '无法保存文件增强设置',
   },
   en: {
+    directoryPicker: 'Enhanced directory picker', pickerAddress: 'Enter a folder path', pickerProjects: 'Projects',
+    pickerHere: 'Select this folder', pickerSelect: 'Select “{name}”', pickerPath: 'Select this path',
     ...viewLabels.en, ...multiselectLabels.en,
     temporaryPreview: 'Temporary preview tabs', temporaryHint: 'Temporary preview, double-click to keep', keepPreview: 'Keep preview tab',
     ...historyLabels.en, ...tabLabels.en, ...addressLabels.en, ...quickLabels.en, ...menuLabels.en,
@@ -69,7 +73,7 @@ export function Preferences({ t, usePreferences, setPreference, legacy }) {
   return h('div', null,
     legacy && h('p', null, t('legacy')),
     Object.entries(defaults).map(([field, initial]) => {
-      if (field !== 'temporaryPreview' && (legacy || (field !== 'simplifyPaths' && snapshot.value?.simplifyPaths === false))) return null
+      if (field in pathPreferences && (legacy || (field !== 'simplifyPaths' && snapshot.value?.simplifyPaths === false))) return null
       const label = t(field)
       return h('label', { key: field, className: row.row },
         h('span', { className: row.rowText }, h('span', { className: row.title }, label)),

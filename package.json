@@ -44,6 +44,7 @@
       "platform": "web",
       "external": [
         "react",
+        "react-dom",
         "@deepseek-ai/dsh-client-ui-primitives",
         "react/jsx-runtime",
         "@deepseek-ai/dsh-client-store"
@@ -63,6 +64,7 @@
   "devDependencies": {
     "@deepseek-ai/dsh-api-session-controller": "0.3.0-rc.2",
     "@deepseek-ai/dsh-client-ui-context-menu": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-directory-picker-browse": "0.3.0-rc.2",
     "@deepseek-ai/dsh-client-ui-open-in-app": "0.3.0-rc.2",
     "@deepseek-ai/dsh-client-ui-plugin-manager": "0.3.0-rc.2",
     "@deepseek-ai/dsh-client-ui-primitives": "0.3.0-rc.2",

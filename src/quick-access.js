@@ -1,6 +1,6 @@
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { isAbsoluteWorkspacePath, workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
-import { distinctTitle, localDirectory, readRecords, recordKey, tabKey, tabTarget, targetKey, updateTargets } from './quick-records.js'
+import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
+import { distinctTitle, localDirectory, localWorkspaces, readRecords, recordKey, tabKey, tabTarget, targetKey, updateTargets } from './quick-records.js'
 import { name } from './preferences.js'
 import { requestDirectory } from './folder-view.js'
 import { focusTab, openTarget, panesOf } from './open-target.js'
@@ -9,12 +9,9 @@ import { focusTab, openTarget, panesOf } from './open-target.js'
 function inventory(ctx, positions) {
   const list = ctx.sessions.list.getSnapshot()
   const owners = new Map()
-  const workspaces = []
-  for (const item of ctx.workspaces.list.getSnapshot().items) {
-    if (item.preview || item.hostId || !item.path || !isAbsoluteWorkspacePath(item.path)) continue
-    const title = item.title || workspaceTitleOf(item.path)
-    workspaces.push({ path: item.path, kind: 'directory', title })
-    for (const id of item.sessionIds) owners.set(id, title)
+  const workspaces = localWorkspaces(ctx.workspaces.list.getSnapshot().items)
+  for (const { title, sessionIds } of workspaces) {
+    for (const id of sessionIds) owners.set(id, title)
   }
   const tabs = []
   for (const tab of ctx.sidebarRight.openTabs.getSnapshot()) {

@@ -1,19 +1,19 @@
 import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 import { observePathLabels } from './labels.js'
 import { installPathCopies } from './path-copy.js'
-import { defaults, name } from './preferences.js'
+import { name, pathPreferences } from './preferences.js'
 import { Preferences, dictionaries } from './settings.js'
 import { installApplications } from './applications.jsx'
 import { installFolders } from './folders.jsx'
 import { installHtmlImages } from './html-images.jsx'
 
-const fields = Object.keys(defaults).filter(field => field !== 'temporaryPreview')
+const fields = Object.keys(pathPreferences)
 
 export const inject = ['sessions', 'workspaces', 'slots', 'remote', 'locale']
 
 /** 接入宿主会话上下文。显示和复制共享路径规则，各自读取所属的会话。 */
 function installPaths(ctx, config, legacy) {
-  const getOptions = () => Object.fromEntries(fields.map(field => [field, config?.[field]?.get() ?? defaults[field]]))
+  const getOptions = () => Object.fromEntries(fields.map(field => [field, config?.[field]?.get() ?? pathPreferences[field]]))
   const getHome = () => ctx.remote.$host?.home
   const directoryOf = id => id === undefined ? undefined : sessionDirectory(ctx.sessions, id)
   const projectOf = id => id === undefined ? undefined

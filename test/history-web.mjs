@@ -2,6 +2,24 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
+// 单独 detach 会清除 Playwright 为页面设定的鼠标悬停能力。每页共用连接，随页面关闭。
+const mouseSessions = new WeakMap()
+
+/** Playwright Mouse 仅封装三个主按键，用 Chromium 原生输入接口在目标区域按下、释放侧键。 */
+export async function pressSideButton(body, button, pressed) {
+  const page = body.page()
+  if (!mouseSessions.has(page)) mouseSessions.set(page, page.context().newCDPSession(page))
+  const cdp = await mouseSessions.get(page)
+  const rect = await body.boundingBox()
+  const point = { x: rect.x + 10, y: rect.y + 10, button, clickCount: 1 }
+  await cdp.send('Input.dispatchMouseEvent', { ...point, type: 'mousePressed', buttons: button === 'back' ? 8 : 16 })
+  try {
+    await pressed?.()
+  } finally {
+    await cdp.send('Input.dispatchMouseEvent', { ...point, type: 'mouseReleased', buttons: 0 })
+  }
+}
+
 /** 新标签单独维护历史。跨多层选择后，鼠标侧键仍应沿同一条历史前进、后退。 */
 export async function checkHistory(page, workspace) {
   const files = page.locator('[data-files-page]:visible')
@@ -138,28 +156,17 @@ export async function checkHistory(page, workspace) {
   await root(dirname(workspace))
   assert.equal(await action('forward').isDisabled(), true)
 
-  // Playwright Mouse 仅封装三个主按键，用 Chromium 原生输入接口实际按下、释放侧键。
-  const cdp = await page.context().newCDPSession(page)
-  async function side(button, pressed) {
-    const rect = await body.boundingBox()
-    const point = { x: rect.x + 10, y: rect.y + 10, button, clickCount: 1 }
-    await cdp.send('Input.dispatchMouseEvent', { ...point, type: 'mousePressed', buttons: button === 'back' ? 8 : 16 })
-    await pressed?.()
-    await cdp.send('Input.dispatchMouseEvent', { ...point, type: 'mouseReleased', buttons: 0 })
-  }
-  try {
-    // 在按下、松开侧键之间，用加载完成的列表替换鼠标所在的提示行。
-    await whilePending(request => request.path === workspace, async release => {
-      await side('back')
-      await root(workspace)
-      await body.locator('[data-files-row="loading"]').first().waitFor()
-      await side('forward', async () => {
-        release()
-        await files.locator('[data-files-entry][data-files-path="' + nested + '"]').waitFor()
-      })
-      await root(dirname(workspace))
+  // 在按下、松开侧键之间，用加载完成的列表替换鼠标所在的提示行。
+  await whilePending(request => request.path === workspace, async release => {
+    await pressSideButton(body, 'back')
+    await root(workspace)
+    await body.locator('[data-files-row="loading"]').first().waitFor()
+    await pressSideButton(body, 'forward', async () => {
+      release()
+      await files.locator('[data-files-entry][data-files-path="' + nested + '"]').waitFor()
     })
-  } finally { await cdp.detach() }
+    await root(dirname(workspace))
+  })
 
   // DSH Linux Web 允许用户绑定 Ctrl+Shift+Period，在隔离 Profile 从设置界面完成绑定。
   await body.press('Control+/')
