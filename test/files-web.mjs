@@ -385,23 +385,26 @@ async function checkFileLinks(page, workspace, external, rpc, launches) {
   await menu.waitFor({ state: 'hidden' })
   console.log('通过聊天、无法预览标题和内外目录文件树的跨目录符号链接菜单检查。')
 
-  // 先让关联查询完成，再验证已缓存的菜单。首次查询期间原生菜单本来就能默认打开。
+  // 先让关联查询完成，再验证已缓存的菜单。切换页面后也可能直接复用上次的空列表。
   const exe = join(external, 'DSH Desktop.ExE')
   const unknown = join(external, 'example.unknown')
   const editor = { id: 'fixture.editor', name: 'Hex Editor', icon: null, default: false }
+  let unknownResponse
   const associations = route => {
     const { rpcId, payload } = route.request().postDataJSON()
     const { path } = payload.args.request
     if (path !== exe && path !== unknown) return route.fallback()
+    if (path === unknown) unknownResponse = route.request().response()
     return route.fulfill({ json: { type: 'server-response', rpcId, result: { ok: true, value: path === exe ? [editor] : [] } } })
   }
   await page.route(apps, associations)
   const program = link('Desktop program')
   const file = link('Unknown file')
   await file.click({ button: 'right' })
-  await option('Refresh file associations').click()
-  await page.getByText('File associations refreshed', { exact: true }).waitFor()
-  await checkMenu(file, 'Open in default application', { path: unknown })
+  await option('Open in default application').waitFor()
+  assert.equal(await option('Refresh file associations').count(), 0)
+  await page.keyboard.press('Escape')
+  await menu.waitFor({ state: 'hidden' })
   await program.click()
   await page.locator('[data-textpreview-path]:visible').filter({ hasText: 'DSH Desktop.ExE' }).waitFor()
   await page.locator('[data-open-path-more]:visible').first().click()
@@ -419,6 +422,8 @@ async function checkFileLinks(page, workspace, external, rpc, launches) {
   assert.deepEqual(launches.at(-1), { path: exe })
   await menu.waitFor({ state: 'hidden' })
   await tab.click({ button: 'middle' })
+  if (unknownResponse) await (await unknownResponse).finished()
+  await checkMenu(file, 'Open in default application', { path: unknown })
   await page.unroute(apps, associations)
   console.log('通过无关联文件、EXE 运行、预览和指定应用打开检查。')
 }
@@ -492,21 +497,24 @@ export async function checkApplications(page) {
   await link.click({ button: 'right' })
   await menu.getByText(/Archive Viewer/).first().waitFor()
   assert.equal(calls, 1)
-  await Promise.all([
-    page.waitForRequest(archive),
-    menu.getByText('Refresh file associations', { exact: true }).click(),
-  ])
+  assert.equal(await menu.getByText('Refresh file associations', { exact: true }).count(), 0)
+  await page.keyboard.press('Escape')
+
+  // 只推进本次页面的日期，不触发 DSH 的定时器。到期时由展开打开方式列表触发后台查询。
+  const originalNow = await page.evaluateHandle(() => Date.now)
+  const advance = days => originalNow.evaluate((now, days) => { Date.now = () => now() + days * 24 * 60 * 60 * 1000 }, days)
+  await advance(1)
+  await Promise.all([page.waitForRequest(archive), more.click()])
+  await menu.getByText(/Archive Viewer/).first().waitFor()
   held.resolve('Zip Browser')
   await page.locator('[data-open-path-open][aria-label="Open in Zip Browser"]:visible').first().waitFor()
+  await menu.getByText(/Zip Browser/).first().waitFor()
+  await page.keyboard.press('Escape')
   assert.equal(calls, 2)
 
-  // 只推进本次页面的日期，不触发 DSH 的定时器。过期查询期间及失败后仍能选原来的应用。
+  // 过期查询期间及失败后仍能选原来的应用。
   held = Promise.withResolvers()
-  const originalNow = await page.evaluateHandle(() => {
-    const now = Date.now
-    Date.now = () => now() + 24 * 60 * 60 * 1000
-    return now
-  })
+  await advance(2)
   await Promise.all([page.waitForRequest(archive), more.click()])
   await menu.getByText(/Zip Browser/).first().waitFor()
   const failed = page.waitForEvent('requestfailed', archive)
@@ -519,7 +527,7 @@ export async function checkApplications(page) {
   assert.equal(calls, 3)
   // 下一次到期由右键触发。旧菜单保持可用，收到新列表后无需重新打开菜单。
   held = Promise.withResolvers()
-  await originalNow.evaluate(now => { Date.now = () => now() + 2 * 24 * 60 * 60 * 1000 })
+  await advance(3)
   await Promise.all([page.waitForRequest(archive), link.click({ button: 'right' })])
   await menu.getByText(/Zip Browser/).first().waitFor()
   held.resolve('Archive Manager')
@@ -566,5 +574,5 @@ export async function checkApplications(page) {
   await page.keyboard.press('Escape')
   assert.equal(calls, 5)
   await page.unroute(route, query)
-  console.log('通过打开方式共享查询、跨页面缓存、主机隔离、手动刷新和过期刷新成功与失败检查。')
+  console.log('通过打开方式共享查询、跨页面缓存、主机隔离和过期刷新成功与失败检查。')
 }

@@ -1,6 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { IconRefreshOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { OpenTargetButton } from '@deepseek-ai/dsh-client-ui-open-in-app/src/client/OpenTargetButton.tsx'
 import { useFileApplications } from '@deepseek-ai/dsh-client-ui-open-in-app/src/client/file-applications.ts'
 import { associationCache } from './associations.js'
@@ -10,7 +9,7 @@ import { adaptPreview } from './preview-slots.js'
 
 const header = 'sidebar.right.tab.document.actions'
 const empty = 'sidebar.right.tab.document.unpreviewable'
-const refreshKey = name + '.refreshAssociations'
+const associationKey = name + '.associations'
 const menuPaths = new WeakMap()
 
 // 与右键和标题栏共用宿主提供的打开、桌面可用性与反馈，插件不自行启动应用。
@@ -56,23 +55,20 @@ export function localFileMenu(value, absolutePath) {
 
 /** 只在原生菜单已验证本地文件和桌面可用时替换打开项。保留原生位置、其他应用和定位操作。 */
 export function fileMenuItems(items) {
-  const system = items.find(item => item.id === refreshKey + '/open')
+  const system = items.find(item => item.id === associationKey + '/open')
   if (!system) return items
   const available = items.some(item => item.id === 'open-in-app.file/reveal' && !item.disabled)
   return items.filter(item => item !== system).map(item =>
     available && item.id === 'open-in-app.file/open' && (item.disabled || system.runFile) ? system : item)
 }
 
-/** 右键打开与手动刷新共用本次文件目标。菜单关闭时 DSH 释放订阅，重新打开需再次校验。 */
+/** 菜单关闭时 DSH 释放订阅，重新打开需再次校验当前文件目标。 */
 function installAssociationMenu(ctx, source) {
-  const key = refreshKey
   const t = ctx.locale.bind(name)
   const native = ctx.locale.bind('open-in-app')
   const checked = new WeakMap()
-  ctx.slots.inject('contextMenu.icon', () =>
-    ctx.slots.register({ name: 'contextMenu.icon', key }, IconRefreshOutlineRegular))
   ctx.effect(() => ctx.contextMenus.register({
-    id: key, target: 'file', order: 105,
+    id: associationKey, target: 'file', order: 105,
     observe(target) {
       const entry = createSnapshotStore(null)
       checked.set(target, entry)
@@ -85,7 +81,7 @@ function installAssociationMenu(ctx, source) {
       const path = menuPaths.get(target) ?? entry?.path
       if (!path) return []
       const runFile = runOnDesktop(cache.windows.getSnapshot(), path)
-      const actions = [{
+      return [{
         id: 'open', runFile, icon: { key: 'open-in-app.application' },
         label: runFile ? t('runFile') : native('menu.defaultApp'),
         async run() {
@@ -94,15 +90,6 @@ function installAssociationMenu(ctx, source) {
           desktop.report(await desktop.openPath(path, 'open'))
         },
       }]
-      if (entry) actions.push({
-        id: 'refresh', icon: { key }, label: t('refreshAssociations'), failureLabel: t('refreshAssociationsFailed'),
-        async run() {
-          const apps = await cache.refresh(path)
-          if (source.getSnapshot() !== cache) return
-          ctx.contextMenus.notify(t(apps ? 'associationsRefreshed' : 'refreshAssociationsFailed'), apps !== null)
-        },
-      })
-      return actions
     },
   }))
   return checked
@@ -188,10 +175,6 @@ export function installApplications(ctx) {
           read: async (path, signal) => {
             const active = await ready
             return controller.signal.aborted ? null : active.read(path, signal)
-          },
-          refresh: async path => {
-            const active = await ready
-            return controller.signal.aborted ? null : active.refresh(path)
           },
           clear: () => current?.clear(),
         })

@@ -64,7 +64,7 @@ async function tabActions(ctx, value, kind, signal) {
   }))
   const native = 'open-in-app.' + kind
   return {
-    desktop: selected(native + '/open', name + '.refreshAssociations/open', native + '/reveal', name + '.browse/enter'),
+    desktop: selected(native + '/open', name + '.associations/open', native + '/reveal', name + '.browse/enter'),
     copy: selected(native + '/copyPath', name + '.' + kind + '/copySimplifiedPath', 'dsh-simplify-path.' + kind + '/copySimplifiedPath'),
     draft: selected('reference.file/addToChat', name + '.folder/addToChat'),
   }

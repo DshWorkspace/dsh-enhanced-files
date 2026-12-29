@@ -25,7 +25,7 @@ export function associationCache(query, windows, storage, changed) {
     if (answers.size > capacity) answers.delete(answers.keys().next().value)
   }
 
-  function update(path, key, manual) {
+  function update(path, key) {
     const existing = pending.get(key)
     if (existing) return existing.result
     const controller = new AbortController()
@@ -34,7 +34,7 @@ export function associationCache(query, windows, storage, changed) {
     pending.set(key, request)
     async function run(saved) {
       if (signal.aborted) return null
-      if (!manual && saved?.until > Date.now()) {
+      if (saved?.until > Date.now()) {
         remember(key, saved)
         changed?.()
         return saved.apps
@@ -49,8 +49,8 @@ export function associationCache(query, windows, storage, changed) {
       // 另一个标签页可能已更新磁盘，也可能是本页更新后写入失败。
       const local = answers.get(key)
       const previous = !local || saved?.until > local.until ? saved : local
-      // 首次失败下次可重试。已有列表自动刷新失败仍按天限频，手动刷新不受此限制。
-      if (apps === null && (manual || !previous)) return null
+      // 首次失败下次可重试。已有列表自动刷新失败仍按天限频。
+      if (apps === null && !previous) return null
       const entry = { apps: apps ?? previous.apps, until: Date.now() + lifetime }
       remember(key, entry)
       // 即使浏览器写入配额已满，本次成功结果仍可用于当前连接。
@@ -70,10 +70,10 @@ export function associationCache(query, windows, storage, changed) {
     const hit = answers.get(key)
     if (hit) {
       remember(key, hit)
-      if (hit.until <= Date.now()) void update(path, key, false)
+      if (hit.until <= Date.now()) void update(path, key)
       return hit.apps
     }
-    const apps = await update(path, key, false)
+    const apps = await update(path, key)
     return signal?.aborted ? null : apps
   }
   function clear() {
@@ -81,5 +81,5 @@ export function associationCache(query, windows, storage, changed) {
     pending.clear()
     answers.clear()
   }
-  return { peek, read, refresh: path => update(path, keyFor(path), true), clear }
+  return { peek, read, clear }
 }
