@@ -18,6 +18,7 @@ import { checkTemporaryPreview } from './preview-web.mjs'
 import { checkHistory } from './history-web.mjs'
 import { checkTabManagement } from './tab-web.mjs'
 import { checkMenus } from './menu-web.mjs'
+import { checkTerminalMenu, observeTerminalInput } from './terminal-web.mjs'
 import { checkLabelUpdates } from './labels-web.mjs'
 import { prepareFiles, fileLinks, checkDirectories, checkPreview, checkApplications } from './files-web.mjs'
 import { startCodexFixture, verifyCodexTurnChanges } from './codex-fixture.mjs'
@@ -30,6 +31,7 @@ const command = promisify(execFile)
 const dsh = process.env.DSH_BIN ?? 'dsh'
 const chromiumPath = process.env.CHROMIUM_BIN
 const codexPack = process.env.CODEX_PACK
+const terminalPack = process.env.GLOBAL_TERMINAL_PACK
 const pack = resolve(process.argv[2] ?? join(root, 'artifacts', `${pkg.name}-${pkg.version}.tgz`))
 await mkdir(runtime, { recursive: true })
 const home = await mkdtemp(join(runtime, 'web-'))
@@ -164,8 +166,10 @@ try {
     DEEPSEEK_API_KEY: 'enhanced-files-fixture',
     DEEPSEEK_BASE_URL: `http://127.0.0.1:${model.address().port}`,
     ...(codex && { DSH_CODEX_SOCKET: codex.socketPath }),
+    ...(terminalPack && { SHELL: '/bin/zsh', ZDOTDIR: home }),
   }
   const packages = codex ? [pack, resolve(codexPack)] : [pack]
+  if (terminalPack) packages.push(resolve(terminalPack))
   if (reinstall) packages.push(reinstall.pack)
   if (process.env.LEGACY_PACK) packages.push(resolve(process.env.LEGACY_PACK))
   const installed = await command(dsh, ['plugin', '--profile', 'web', 'add', ...packages], {
@@ -173,10 +177,15 @@ try {
     cwd: root, env: codex ? { ...environment, pnpm_config_ignore_scripts: 'true' } : environment, timeout: 180_000,
   })
   logs.push(installed.stdout, installed.stderr)
-  if (process.env.STATIC_HTML) {
-    const patch = join(home, 'profiles/web/cordis.patch.yml')
-    await writeFile(patch, '\n- id: ui-settings\n  config:\n    enabled: false\n')
+  const patches = []
+  if (process.env.STATIC_HTML) patches.push('- id: ui-settings\n  config:\n    enabled: false')
+  if (terminalPack) {
+    const settings = join(home, 'terminal-settings.json')
+    await writeFile(settings, '{}')
+    await writeFile(join(home, '.zshrc'), 'print -r -- "DGT_PID=$$"\n')
+    patches.push('- id: dsh-global-terminal\n  config:\n    settingsPath: ' + JSON.stringify(settings))
   }
+  if (patches.length) await writeFile(join(home, 'profiles/web/cordis.patch.yml'), patches.join('\n') + '\n')
   const running = startWeb(environment)
   host = running.host
   const url = await running.url
@@ -185,6 +194,7 @@ try {
   await checkLabelUpdates(browser)
   const context = await browser.newContext({ viewport: { width: 1440, height: 950 }, locale: 'en-US', permissions: ['clipboard-read', 'clipboard-write'] })
   page = await context.newPage()
+  const terminalInput = terminalPack && observeTerminalInput(page)
   page.setDefaultTimeout(14_000)
   const pageErrors = []
   page.on('pageerror', error => pageErrors.push(error.message))
@@ -255,6 +265,7 @@ try {
   if (process.env.FIREFOX_BIN) await checkFirefoxMarkdown(url, runtime)
   await checkDirectories(page, alpha, external)
   await checkQuick(page, alpha, betaWorkspace)
+  await checkTerminalMenu(page, alpha, terminalInput)
   await checkMenus(page, alpha, external)
   await checkHistory(page, alpha)
   await checkTabManagement(page, alpha)

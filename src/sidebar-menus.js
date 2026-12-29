@@ -5,7 +5,7 @@ import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client
 import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { name } from './preferences.js'
 import { formatPath, folderInput } from './path.js'
-import { targetKey } from './quick-records.js'
+import { localDirectory, targetKey } from './quick-records.js'
 import { canSplit, openTarget } from './open-target.js'
 
 /** 复用路径简化和地址栏的转换规则。完整、简化路径由各自原有的菜单提供。 */
@@ -114,6 +114,19 @@ export function installSidebarMenus(ctx, access, origins) {
           if (tab) actions.push(open('float', t('quickFloat')))
           actions.push(open('locate', t('locateTree')))
           if (kind === 'directory' && !tab) actions.push(open('search', t('searchHere')))
+        }
+        // 只把手势选中的本机目录交给底栏。菜单打开期间可能发生重连、卸载或会话切换。
+        if (kind === 'directory' && ctx.get('globalTerminal')?.openDirectory) {
+          actions.push({
+            id: 'terminal', label: t('openTerminalHere'), failureLabel: t('terminalUnavailable'),
+            run() {
+              if (!access.getSnapshot().enabled || ctx.sidebarRight.mounted.getSnapshot() !== sessionId ||
+                  !localDirectory(ctx.sessions.list.getSnapshot(), sessionId)) return
+              if (tab && access.tab(sessionId, tab.id)?.path !== path) return
+              if (!ctx.get('globalTerminal')?.openDirectory(path)) throw new Error('Global terminal unavailable')
+              if (ctx.sidebarRight.isFullscreen()) ctx.sidebarRight.exitFullscreen()
+            },
+          })
         }
         const key = targetKey(target)
         const saved = access.getSnapshot().favorites.some(item => targetKey(item) === key)
