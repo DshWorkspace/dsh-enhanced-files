@@ -4,7 +4,15 @@
 }
 
 [data-folder-host] [data-path-label][role="button"] {
+  position: relative;
   cursor: pointer;
+}
+
+/* 让文字层的空 title 覆盖整条路径的命中区，保留原生文字宽度供缩写和溢出检测。 */
+[data-folder-host] [data-path-label][role="button"] > :first-child::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 
 [data-folder-host="page"] [data-files-page] {

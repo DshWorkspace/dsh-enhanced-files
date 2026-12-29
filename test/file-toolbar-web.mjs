@@ -2,6 +2,23 @@ import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 
+/** 检查鼠标实际命中的节点，覆盖文字、左边距和右侧空白处的原生 title 继承。 */
+export async function checkPathHover(anchor) {
+  await anchor.hover()
+  const popup = anchor.page().locator('[data-folder-popup="crumbs"]:visible')
+  await popup.waitFor()
+  const { bottom, titles } = await anchor.evaluate(node => {
+    const { left, width, top, height, bottom } = node.getBoundingClientRect()
+    const titles = [2, 15, width / 2, width - 35].map(x => {
+      const hit = document.elementFromPoint(left + x, top + height / 2)
+      return node.contains(hit) ? hit.closest('[title]')?.title || '' : 'outside'
+    })
+    return { bottom, titles }
+  })
+  assert.deepEqual(titles, ['', '', '', ''])
+  assert.ok(Math.abs((await popup.boundingBox()).y - bottom) <= 1, '逐级目录应紧贴路径下沿')
+}
+
 /** 星标在树、预览标题、菜单和收藏夹之间同步。操作按钮不能触发行本身的打开或展开。 */
 export async function checkFileToolbar(page, home, workspace) {
   const files = page.locator('[data-files-page]:visible')
@@ -102,6 +119,9 @@ export async function checkFileToolbar(page, home, workspace) {
   assert.equal(await compact.evaluate(element => getComputedStyle(element, '::before').content), '"~/Pr/"')
   assert.equal(await title.getAttribute('title'), '~/Projects with a long name/DSH_ChatGPT')
   assert.ok(await title.evaluate(node => node.parentElement.scrollWidth <= node.parentElement.clientWidth))
+  await checkPathHover(title)
+  await page.keyboard.press('Escape')
+  await popup.waitFor({ state: 'hidden' })
   await files.locator('[data-folder-more] button').click()
   await menu.getByText('Reload', { exact: true }).waitFor()
   await page.keyboard.press('Escape')

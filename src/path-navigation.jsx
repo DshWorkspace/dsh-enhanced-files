@@ -31,15 +31,20 @@ export function PathNavigation({ path, file, enter, t, home, children, tab, sess
     if (!anchor || !popup.current) return
     pathLabel.current = anchor
     const compact = installCompactPath(anchor)
+    // 两种路径简化实现都依赖外层 title。让文字层阻止继承，悬停时只显示可操作的目录。
+    const text = anchor.firstElementChild
+    text.setAttribute('title', '')
     // DSH 关闭右键菜单会将焦点还给标题。焦点本身不表示用户要求展开面包屑。
     let timer
     const cancel = () => clearTimeout(timer)
+    const reveal = () => {
+      if (!activeMenu.getSnapshot() && anchor.matches(':hover')) setMode(previous => previous ?? 'crumbs')
+    }
     const hover = event => {
-      // 路过地址栏去点第二排工具时保持列表可用。
       if (event.pointerType !== 'mouse' || activeMenu.getSnapshot()) return
-      timer = setTimeout(() => {
-        if (!activeMenu.getSnapshot() && anchor.matches(':hover')) setMode(previous => previous ?? 'crumbs')
-      }, 300)
+      // 仅目录页需要留出鼠标快速移向第二排工具的时间。
+      if (file) reveal()
+      else timer = setTimeout(reveal, 80)
     }
     const click = () => show(file ? 'crumbs' : 'edit')
     const key = event => {
@@ -64,6 +69,7 @@ export function PathNavigation({ path, file, enter, t, home, children, tab, sess
     return () => {
       cancel()
       compact()
+      text.removeAttribute('title')
       anchor.removeEventListener('pointerenter', hover)
       anchor.removeEventListener('pointerleave', cancel)
       anchor.removeEventListener('pointerdown', cancel)
@@ -87,8 +93,7 @@ export function PathNavigation({ path, file, enter, t, home, children, tab, sess
       dismiss()
     }
     const place = () => {
-      const { left, top } = anchor.getBoundingClientRect()
-      const bottom = anchor.parentElement.getBoundingClientRect().bottom
+      const { left, top, bottom } = anchor.getBoundingClientRect()
       panel.style.left = Math.max(8, Math.min(left, window.innerWidth - panel.offsetWidth - 8)) + 'px'
       panel.style.top = (bottom + panel.offsetHeight <= window.innerHeight
         ? bottom : Math.max(0, top - panel.offsetHeight)) + 'px'

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { cp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { firefox } from 'playwright-core'
+import { checkPathHover } from './file-toolbar-web.mjs'
 
 /** 真实的 README 加上独立的多页文档，不依赖外网和桌面。 */
 export async function prepareMarkdown(root, workspace) {
@@ -174,8 +175,12 @@ export async function checkFirefoxMarkdown(url, runtime) {
     await page.goto(url)
     await page.getByRole('tree').locator('[data-row-key^="session:"]').filter({ hasText: 'Navigate to' }).first().click()
     await checkMarkdown(page, true)
+    await checkPathHover(page.locator('[data-textpreview-path]:visible').first())
+    await page.keyboard.press('Escape')
+    await page.locator('[data-chat-flow]:visible').getByText('External folder', { exact: true }).first().click()
+    await checkPathHover(page.locator('[data-files-page]:visible [data-folder-action="address"]'))
     assert.deepEqual(errors, [])
-    console.log('通过 Firefox', browser.version(), 'Markdown 预览验收。')
+    console.log('通过 Firefox', browser.version(), 'Markdown 预览和路径浮层验收。')
   } finally {
     await browser.close()
   }

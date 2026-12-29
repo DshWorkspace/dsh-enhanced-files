@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir, rename, symlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import { checkPathHover } from './file-toolbar-web.mjs'
 
 /** 用两个完全独立的目录模拟 WSL 项目与交付镜像。 */
 export async function prepareFiles(workspace, external) {
@@ -157,7 +158,7 @@ export async function checkDirectories(page, workspace, external) {
   assert.equal(await externalInput.count(), 0)
   await action('up').click()
   await manual.locator('button[aria-current="true"]').waitFor()
-  await title.hover()
+  await checkPathHover(title)
   await step(dirname(external)).click()
   await location(dirname(external)).waitFor()
   await action('back').click()
@@ -207,7 +208,7 @@ export async function checkDirectories(page, workspace, external) {
   await manual.locator('button[aria-current="true"][aria-expanded="true"]').waitFor()
   await intro.getByText('intro.txt', { exact: true }).click()
   await page.getByText('External directory sample', { exact: true }).first().waitFor()
-  await page.locator('[data-textpreview-path]:visible').first().hover()
+  await checkPathHover(page.locator('[data-textpreview-path]:visible').first())
   await step(join(external, 'manual')).click()
   await location(join(external, 'manual')).waitFor()
   await action('project').click()
