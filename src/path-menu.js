@@ -7,7 +7,7 @@ import { IconPluginPinwheelOutlineRegular, IconRightUpOutlineRegular } from '@de
 import { namesDirectory } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/failure-line.ts'
 import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 import { fileAddressFor, isAbsoluteWorkspacePath, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
-import { nativePathActions } from './applications.jsx'
+import { fileMenuItems, localFileMenu, nativePathActions } from './applications.jsx'
 import { requestDirectory } from './folder-view.js'
 import { openInstaller, pluginArchivePath } from './plugin-install.js'
 import { FileInstaller } from './file-installer.jsx'
@@ -178,7 +178,8 @@ export function installPathMenus(ctx, access) {
     const file = target?.kind === 'file' && target.value
     const redundant = file?.paneId && checked.get(file)?.ok &&
       panesOf(ctx.sidebarRight).some(pane => pane.host === 'dock' && pane.id === file.paneId)
-    const visible = redundant ? { ...state, items: items.filter(item => item.id !== 'open-in-app.file/sidebar') } : state
+    const actions = file ? fileMenuItems(items) : items
+    const visible = { ...state, items: redundant ? actions.filter(item => item.id !== 'open-in-app.file/sidebar') : actions }
     return createElement(Native, { ...props, useStore: select => select(visible) })
   })
   installFolderMenu(ctx)
@@ -209,7 +210,7 @@ export function installPathMenus(ctx, access) {
       const value = { ...target.value, path: resolved || path }
       if (origins.has(target.value)) origins.set(value, origins.get(target.value))
       checked.set(value, result)
-      open({ kind: 'file', value }, point, opener)
+      open(localFileMenu(value, resolved || result?.value?.absolutePath), point, opener)
     }
     // 文件树和预览标题也可能指向符号链接。目录行保留原绑定和所属页的导航操作。
     function attach() {

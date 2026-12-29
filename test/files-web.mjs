@@ -7,6 +7,8 @@ export async function prepareFiles(workspace, external) {
   await mkdir(join(external, 'manual'), { recursive: true })
   await writeFile(join(external, '.outside.txt'), 'external hidden file')
   await writeFile(join(external, 'manual', 'intro.txt'), 'External directory sample')
+  await writeFile(join(external, 'DSH Desktop.ExE'), 'fixture')
+  await writeFile(join(external, 'example.unknown'), 'fixture')
   await symlink(workspace, join(external, 'escape'))
   await mkdir(join(workspace, '.hidden', 'docs'), { recursive: true })
   await writeFile(join(workspace, '.private.txt'), 'hidden file')
@@ -38,6 +40,8 @@ export function fileLinks(workspace, external) {
     '[Preview README](' + workspace + '/README.md)',
     '[Preview guide](' + workspace + '/nested/guide%20%231.md)',
     '[Portable archive](' + workspace + '/test.zip)',
+    '[Desktop program](' + external + '/DSH%20Desktop.ExE)',
+    '[Unknown file](' + external + '/example.unknown)',
     '[Old video](nested/旧名字.mp4)',
     '[Missing video](' + workspace + '/broken.mp4)',
     '[Archived video](nested/历史版本.mp4)',
@@ -378,7 +382,45 @@ async function checkFileLinks(page, workspace, external, rpc, launches) {
   assert.equal(await open.isEnabled(), false)
   assert.equal(await option('Open in sidebar').isEnabled(), false)
   await page.keyboard.press('Escape')
+  await menu.waitFor({ state: 'hidden' })
   console.log('通过聊天、无法预览标题和内外目录文件树的跨目录符号链接菜单检查。')
+
+  // 先让关联查询完成，再验证已缓存的菜单。首次查询期间原生菜单本来就能默认打开。
+  const exe = join(external, 'DSH Desktop.ExE')
+  const unknown = join(external, 'example.unknown')
+  const editor = { id: 'fixture.editor', name: 'Hex Editor', icon: null, default: false }
+  const associations = route => {
+    const { rpcId, payload } = route.request().postDataJSON()
+    const { path } = payload.args.request
+    if (path !== exe && path !== unknown) return route.fallback()
+    return route.fulfill({ json: { type: 'server-response', rpcId, result: { ok: true, value: path === exe ? [editor] : [] } } })
+  }
+  await page.route(apps, associations)
+  const program = link('Desktop program')
+  const file = link('Unknown file')
+  await file.click({ button: 'right' })
+  await option('Refresh file associations').click()
+  await page.getByText('File associations refreshed', { exact: true }).waitFor()
+  await checkMenu(file, 'Open in default application', { path: unknown })
+  await program.click()
+  await page.locator('[data-textpreview-path]:visible').filter({ hasText: 'DSH Desktop.ExE' }).waitFor()
+  await page.locator('[data-open-path-more]:visible').first().click()
+  await option('Hex Editor').waitFor()
+  await option('Run').waitFor()
+  await Promise.all([page.waitForRequest(rpc), option('Hex Editor').click()])
+  assert.deepEqual(launches.at(-1), { path: exe, application: editor.id })
+  await menu.waitFor({ state: 'hidden' })
+  await Promise.all([page.waitForRequest(rpc), page.locator('[data-open-path-open][aria-label="Run"]:visible').first().click()])
+  assert.deepEqual(launches.at(-1), { path: exe })
+  await checkMenu(program, 'Run', { path: exe })
+  const tab = page.locator('[data-dockkit-tab][aria-selected="true"]:visible')
+  await tab.click({ button: 'right' })
+  await Promise.all([page.waitForRequest(rpc), option('Run').click()])
+  assert.deepEqual(launches.at(-1), { path: exe })
+  await menu.waitFor({ state: 'hidden' })
+  await tab.click({ button: 'middle' })
+  await page.unroute(apps, associations)
+  console.log('通过无关联文件、EXE 运行、预览和指定应用打开检查。')
 }
 
 export async function checkPreview(page) {
@@ -489,7 +531,7 @@ export async function checkApplications(page) {
 
   // 同站点换 Host 后应单独查询，返回原 Host 仍能复用原来的列表。
   const host = '**/api/present.host'
-  const other = request => request.fulfill({ json: { name: 'other', available: true, fileManager: 'explorer' } })
+  const other = request => request.fulfill({ json: { name: 'other', available: true, fileManager: 'directory' } })
   await page.route(host, other)
   held = Promise.withResolvers()
   await Promise.all([page.waitForRequest(archive), reopen()])
@@ -497,6 +539,26 @@ export async function checkApplications(page) {
   assert.equal(await menu.getByText(/Archive Manager/).count(), 0)
   held.resolve('Other Viewer')
   await menu.getByText(/Other Viewer/).first().waitFor()
+  await page.keyboard.press('Escape')
+  // 同一个 EXE 在非 Windows 桌面仍走普通文件逻辑。无默认项时不能擅自选中首个候选。
+  const program = page.getByText('Desktop program', { exact: true }).first()
+  const editor = request => request.fulfill({ json: {
+    type: 'server-response', rpcId: request.request().postDataJSON().rpcId,
+    result: { ok: true, value: [{ id: 'viewer', name: 'Binary Viewer', icon: null, default: false }] },
+  } })
+  await page.route(route, editor)
+  await program.click()
+  await page.locator('[data-textpreview-path]:visible').filter({ hasText: 'DSH Desktop.ExE' }).waitFor()
+  await more.click()
+  await menu.getByText('Binary Viewer', { exact: true }).waitFor()
+  await fallback.waitFor()
+  await page.keyboard.press('Escape')
+  await program.click({ button: 'right' })
+  await fallback.waitFor()
+  assert.equal(await fallback.isEnabled(), true)
+  assert.equal(await menu.getByText('Run', { exact: true }).count(), 0)
+  await page.keyboard.press('Escape')
+  await page.unroute(route, editor)
   await page.unroute(host, other)
   await reopen()
   await more.click()

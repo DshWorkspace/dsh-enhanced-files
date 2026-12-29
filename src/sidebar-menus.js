@@ -1,4 +1,5 @@
 import { referenceAction } from './tree-references.js'
+import { fileMenuItems, localFileMenu } from './applications.jsx'
 import { viewMenu } from './directory-listing.jsx'
 import { IconCheckOutlineRegular, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
 import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
@@ -52,17 +53,18 @@ function installDirectoryReference(ctx, access, origins) {
 
 // 只转交明确选用的原生叶项。系统打开和复制继续遵守原提供者的能力、配置和权限。
 async function tabActions(ctx, value, kind, signal) {
-  const menu = ctx.contextMenus.resolve({ kind, value })
+  const menu = ctx.contextMenus.resolve(kind === 'file' ? localFileMenu(value, value.path) : { kind, value })
   // DSH 选择菜单项时会先撤销外层菜单，再同步执行回调。保留子菜单到本次选择结束。
   signal.addEventListener('abort', () => queueMicrotask(menu.dispose), { once: true })
   await menu.ready
   signal.throwIfAborted()
-  const selected = (...ids) => menu.source.getSnapshot().filter(item => ids.includes(item.id)).map(item => ({
+  const items = fileMenuItems(menu.source.getSnapshot())
+  const selected = (...ids) => items.filter(item => ids.includes(item.id)).map(item => ({
     ...item, run: () => menu.select(item.id),
   }))
   const native = 'open-in-app.' + kind
   return {
-    desktop: selected(native + '/open', native + '/reveal', name + '.browse/enter'),
+    desktop: selected(native + '/open', name + '.refreshAssociations/open', native + '/reveal', name + '.browse/enter'),
     copy: selected(native + '/copyPath', name + '.' + kind + '/copySimplifiedPath', 'dsh-simplify-path.' + kind + '/copySimplifiedPath'),
     draft: selected('reference.file/addToChat', name + '.folder/addToChat'),
   }
