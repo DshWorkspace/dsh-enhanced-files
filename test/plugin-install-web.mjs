@@ -10,6 +10,7 @@ export async function prepareReinstall(project, workspace) {
   const sample = await import(pathToFileURL(join(root, 'test/fixture.mjs')))
   const archive = join(workspace, 'dsh-build', '测试 package.tar.gz')
   await sample.fixture(archive, 'first')
+  await sample.fixture(join(workspace, 'dsh-build', 'dsh-background.tgz'), 'background', { packageName: 'dsh-background' })
   await sample.fixture(join(workspace, 'dsh-build', 'dsh-example-2.0.0.tgz'), 'third', { version: '2.0.0' })
   return { pack: join(root, 'artifacts', name + '-' + version + '.tgz'), sample, archive }
 }
@@ -49,7 +50,25 @@ export async function checkPluginInstall(page, workspace, reinstall) {
     await checkInPlace()
     assert.equal(await file.isVisible(), true)
   }
+  // 让真实安装停在应用阶段，此时关闭向导不会取消安装。后台完成后 DSH 仍保留原请求。
+  const release = Promise.withResolvers()
+  await page.route('**/api/pluginManager/installBundle', async route => {
+    const response = await route.fetch()
+    await release.promise
+    await route.fulfill({ response })
+  }, { times: 1 })
+  try {
+    await install(files.getByText('dsh-background.tgz', { exact: true }))
+    await dialog.locator('[data-install-phase="applying"]').waitFor()
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+  } finally {
+    release.resolve()
+  }
+  await page.getByText('Installation finished. View installation details.', { exact: true }).waitFor()
   await install(file)
+  await dialog.locator('[data-install-phase="done"]').waitFor()
+  assert.equal(await dialog.locator('[data-install-subject]').getAttribute('data-install-subject'), archive)
   await dialog.getByText('Version 1.0.0', { exact: true }).waitFor()
   await checkInPlace()
   await dialog.getByRole('button', { name: 'Enable now' }).click()

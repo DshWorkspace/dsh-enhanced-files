@@ -36,6 +36,7 @@ function installer(install, runInstall = assert.fail) {
   return {
     hooks: { pluginManager: { getSnapshot: () => ({ install }) } },
     openInstall() { install.open = true },
+    closeInstall() { Object.assign(install, { open: false, phase: 'idle', spec: '', requestId: undefined }) },
     editInstallSpec(path) { install.spec = path },
     runInstall,
   }
@@ -53,13 +54,17 @@ test('未启用重装联动时直接提交来源，重复点击不覆盖或重�
   assert.deepEqual(submitted, ['/out/dsh-first.tgz'])
 })
 
-test('重装插件未接管新来源时直接提交，已接管时不再普通安装', async () => {
-  const installed = '/out/dsh-demo-1.0.tgz'
-  const next = '/out/dsh-demo-2.0.tgz'
-  const ctx = {
+function withReinstall(installed) {
+  return {
     remote: { pluginManager: { listBundles: async () => ({ ok: true, value: [{ source: 'file:' + installed }] }) } },
     get: () => ({ tryReinstall: (path, packages) => packages[0].source === 'file:' + path }),
   }
+}
+
+test('重装插件未接管新来源时直接提交，已接管时不再普通安装', async () => {
+  const installed = '/out/dsh-demo-1.0.tgz'
+  const next = '/out/dsh-demo-2.0.tgz'
+  const ctx = withReinstall(installed)
   const install = { open: false, phase: 'idle', spec: '' }
   const submitted = []
   const manager = installer(install, () => submitted.push(install.spec))
@@ -76,5 +81,26 @@ test('原生向导正在后台安装时只重新显示，保留已有的安装�
   const ctx = { pluginNavigation: { openList: assert.fail }, get: assert.fail }
   assert.equal(await openInstaller(ctx, installer(install), '/out/dsh-new.tgz'), true)
   assert.equal(install.open, true)
+  assert.equal(install.spec, '/out/dsh-old.tgz')
+})
+
+test('后台安装失败后，第一次右键就提交新文件', async () => {
+  const install = { open: false, requestId: 'old', phase: 'failed', spec: '/out/dsh-old.tgz' }
+  const submitted = []
+  const manager = installer(install, () => submitted.push(install.spec))
+  assert.equal(await openInstaller({ get: () => undefined }, manager, '/out/dsh-new.tgz'), true)
+  assert.deepEqual(submitted, ['/out/dsh-new.tgz'])
+})
+
+test('热重载后原生向导仍标为打开，旧结果不应拦截本次重装', async () => {
+  const install = { open: true, requestId: 'old', phase: 'done', spec: '/out/dsh-enhanced-files.tgz' }
+  const path = '/out/dsh-demo.tgz'
+  assert.equal(await openInstaller(withReinstall(path), installer(install), path, new AbortController().signal), undefined)
+  assert.equal(install.open, false)
+})
+
+test('安装完成后正在启用时保留向导，不切换到新文件', async () => {
+  const install = { open: true, requestId: 'old', phase: 'done', enabling: true, spec: '/out/dsh-old.tgz' }
+  assert.equal(await openInstaller({ get: assert.fail }, installer(install), '/out/dsh-new.tgz'), true)
   assert.equal(install.spec, '/out/dsh-old.tgz')
 })

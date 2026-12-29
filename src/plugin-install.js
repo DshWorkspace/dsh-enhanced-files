@@ -13,6 +13,13 @@ export async function pluginArchivePath(target, stat, signal) {
 
 /** 右键操作直接发起安装或重装。返回 true 表示文件菜单应展示原生安装进度。 */
 export async function openInstaller(ctx, manager, path, signal) {
+  // 后台结束会留下 requestId，文件增强自身热重载后还可能留下 open。
+  // 仅清理点击前已明确结束的安装。启用期间向导也处于 done。
+  const { install: previous, notice } = manager.hooks.pluginManager.getSnapshot()
+  if ((previous.phase === 'done' || previous.phase === 'failed') && !previous.enabling) {
+    manager.closeInstall()
+    if (notice?.kind === 'install') manager.dismissNotice()
+  }
   const install = () => manager.hooks.pluginManager.getSnapshot().install
   const busy = () => {
     const { open, requestId } = install()
