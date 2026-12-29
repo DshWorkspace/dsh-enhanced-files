@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { mkdtemp, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
 /** 新标签单独维护历史。跨多层选择后，鼠标侧键仍应沿同一条历史前进、后退。 */
@@ -15,16 +16,20 @@ export async function checkHistory(page, workspace) {
   await files.locator('[data-files-entry][data-files-path="' + nested + '"] > div > button[aria-expanded]').click({ button: 'middle' })
   await added.click()
   await root(nested)
-  // 先访问一个目录再返回。其前进分支被之后的新导航取代，但仍应出现在最近目录。
+  // 把两个位置留在最近目录中，其中一个稍后删除。它们不属于接下来的前进分支。
   const manual = join(workspace, 'manual')
-  await action('address').click()
+  const stale = await mkdtemp(join(dirname(workspace), 'stale-folder-'))
   const input = page.locator('[data-folder-popup] input:visible')
-  await input.fill(manual)
-  await input.press('Enter')
-  await root(manual)
-  await files.locator('[data-directory-count]').waitFor()
-  await action('back').click()
-  await root(nested)
+  for (const path of [manual, stale]) {
+    await action('address').click()
+    await input.fill(path)
+    await input.press('Enter')
+    await root(path)
+    await files.locator('[data-directory-count]').waitFor()
+    await action('back').click()
+    await root(nested)
+  }
+  await rmdir(stale)
   // 不依赖上一级的自动定位，验证返回时还原独立目录的搜索词与结果。
   await files.locator('[data-files-search-toggle]').click()
   const search = files.locator('[data-files-search]')
@@ -87,13 +92,38 @@ export async function checkHistory(page, workspace) {
   await root(workspace)
   await action('history').click()
   await entry(1).waitFor()
+  // 键盘改选其他记录时取消先前的有效请求，迟到的结果不得覆盖提示或切换位置。
+  const removed = history.locator('[data-history-recent="' + stale + '"]')
+  const inspecting = input => input?.inspect && input.path === manual
+  const replacePending = button => whilePending(inspecting, async release => {
+    const [pending] = await Promise.all([
+      page.waitForRequest(request => request.url().endsWith('/api/dsh-enhanced-files') && inspecting(request.postDataJSON())),
+      previous.press('Enter'),
+    ])
+    const cancelled = page.waitForEvent('requestfailed', request => request === pending)
+    await button.press('Enter')
+    release()
+    await cancelled
+  })
+  await replacePending(removed)
+  const error = history.getByRole('alert')
+  await error.filter({ hasText: 'Path not found' }).waitFor()
+  await writeFile(stale, 'No longer a folder')
+  try {
+    await removed.press('Enter')
+    await error.filter({ hasText: 'no longer a folder' }).waitFor()
+  } finally { await unlink(stale) }
+  assert.equal(await entry(1).getAttribute('aria-current'), 'location')
+  assert.equal(await action('forward').isEnabled(), true)
   await page.keyboard.press('Escape')
   await history.waitFor({ state: 'hidden' })
   await root(workspace)
-  await action('forward').click()
+  await action('history').click()
+  await replacePending(entry(2))
   await root(dirname(workspace))
   await action('history').click()
-  await history.locator('[data-history-all]').click()
+  await history.getByRole('button', { name: 'View all recent items…', exact: true }).click()
+  await page.locator('[role=tab][aria-selected=true] [data-quick-filter=recent]').waitFor()
   await page.locator('[data-quick-clear]').waitFor()
   await page.keyboard.press('Escape')
   await page.locator('[data-quick-panel]').waitFor({ state: 'hidden' })

@@ -139,7 +139,8 @@
   overscroll-behavior: contain;
 }
 
-[data-folder-options] button {
+[data-folder-options] > button,
+[data-folder-history] [data-folder-options] button {
   width: 100%;
 }
 

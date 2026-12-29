@@ -30,8 +30,3 @@
 [data-folder-suggestion] [data-address-caption] [data-path-label] {
   pointer-events: none;
 }
-
-[data-folder-suggestion] [data-address-star] {
-  display: flex;
-  color: var(--dsw-alias-state-business-primary);
-}

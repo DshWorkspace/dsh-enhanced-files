@@ -6,7 +6,7 @@ import tree from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/FileTree.m
 import { addressLevels, folderInput, inspectAddress } from './path.js'
 import { requestDirectory } from './folder-view.js'
 import { targetKey } from './quick-records.js'
-import { FavoriteIcon } from './favorite-star.jsx'
+import { FavoriteStar } from './favorite-star.jsx'
 import './address-options.css'
 
 /** 面包屑和输入框都只查询指定父目录的直接子项。文本变化后不展示、不接受旧候选。 */
@@ -142,17 +142,24 @@ export function AddressEditor({ current, project, home, access, showHidden, go, 
         return <Fragment key={targetKey(row)}>
           {row.group && row.group !== rows[index - 1]?.group &&
             <div className={tree.note} role="presentation">{t(row.group)}</div>}
-          <button type="button" id={listId + index} role="option"
-            title={row.path} data-folder-suggestion={row.path} tabIndex={-1} aria-selected={index === selected}
-            className={tree.action} onMouseDown={event => event.preventDefault()} onClick={() => open(row.path)}>
-            {row.kind === 'directory' ? <FileTypeIcon kind="folder" size={16} /> : <FileTypeIcon path={row.path} size={16} />}
-            <span data-address-caption="">
-              <span>{row.name ?? name}</span>
-              {directory && <PathLabel path={directory} data-files-path="" />}
-            </span>
-            {row.fromProject && <small>{t('addressProject')}</small>}
-            {row.group === 'quickFavorites' && <span data-address-star=""><FavoriteIcon /></span>}
-          </button>
+          <div className={tree.row} data-folder-suggestion={row.path} role="presentation">
+            <button type="button" id={listId + index} role="option"
+              title={row.path} tabIndex={-1} aria-selected={index === selected}
+              className={tree.action} onMouseDown={event => event.preventDefault()} onClick={() => open(row.path)}>
+              {row.kind === 'directory' ? <FileTypeIcon kind="folder" size={16} /> : <FileTypeIcon path={row.path} size={16} />}
+              <span data-address-caption="">
+                <span>{row.name ?? name}</span>
+                {directory && <PathLabel path={directory} data-files-path="" />}
+              </span>
+              {row.fromProject && <small>{t('addressProject')}</small>}
+            </button>
+            {row.group && <FavoriteStar access={access} target={row} t={t} data-address-star=""
+              onMouseDown={event => event.preventDefault()} onClickCapture={() => {
+                // 星标会重排分组。让输入框继续接收按键，不能沿用重排前的行号。
+                select(-1)
+                input.current.focus({ preventScroll: true })
+              }} />}
+          </div>
         </Fragment>
       })}
     </div>
