@@ -1,3 +1,4 @@
+import { useDirectoryView } from './directory-listing.jsx'
 import { parentOf } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/workspace-tree.ts'
 
 /** 搜索结果和目录树分别保存展开状态。先关子级再关父级，让原生控制器逐个释放目录监听。 */
@@ -23,11 +24,12 @@ export function collapseCommand(files, paneId, pane) {
 }
 
 /** 菜单只接收文件列表空白处的冒泡事件。行菜单已由 DSH 原生绑定阻止冒泡。 */
-export function FolderMenu({ rowMenu, files, children, view }) {
+export function FolderMenu({ rowMenu, files, children, entry }) {
+  const view = useDirectoryView(entry)
   const { paneId } = rowMenu
   const pane = files.useStore(state => state.byPane[paneId])
-  const menu = pane?.tree && rowMenu.blank(pane.tree.root, {
-    view: pane.search ? undefined : view,
+  const menu = rowMenu.blank(entry.root, {
+    view: pane?.search ? undefined : view,
     refresh: () => files.refresh(paneId),
     search: () => files.focus(paneId),
     collapse: collapseCommand(files, paneId, pane),
@@ -37,6 +39,6 @@ export function FolderMenu({ rowMenu, files, children, view }) {
   return <div style={{ display: 'contents' }}
     onContextMenu={event => { if (blank(event)) menu?.onContextMenu(event) }}
     onKeyDown={event => { if (blank(event)) menu?.onKeyDown(event) }}>
-    {children}
+    {children(view, menu.target)}
   </div>
 }

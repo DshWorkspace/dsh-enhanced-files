@@ -22,6 +22,7 @@ export function quickResults(state, filter, search) {
   const query = fold(search)
   const included = new Map()
   for (const category of categories) {
+    let shown = 0
     for (const [index, item] of state[category].entries()) {
       const key = targetKey(item)
       let row = targets.get(key)
@@ -32,7 +33,12 @@ export function quickResults(state, filter, search) {
           category, tabs: [], workspaceNames: [], favorite: false, recency: Infinity,
         }
         targets.set(key, row)
-        if (filter === 'all') included.set(key, row)
+      }
+      // 首页每组只展示四项。未展示的旧收藏仍可在最近访问或已打开组占位。
+      if (filter === 'all' && !included.has(key) && (query || shown < 4)) {
+        row.category = category
+        included.set(key, row)
+        shown++
       }
       if (category === 'favorites') row.favorite = true
       if (category === 'recent') row.recency = Math.min(index, row.recency)
@@ -48,15 +54,6 @@ export function quickResults(state, filter, search) {
   }
 
   const rows = [...included.values()]
-  if (filter === 'all' && !query) {
-    // 首页给各来源留出位置，分类页和输入查询时仍能找到所有目标。
-    const totals = new Map()
-    return rows.filter(row => {
-      const count = totals.get(row.category) ?? 0
-      totals.set(row.category, count + 1)
-      return count < 4
-    })
-  }
   let results = rows
   if (query) {
     results = rows.filter(row => {

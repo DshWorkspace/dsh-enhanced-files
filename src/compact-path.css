@@ -1,0 +1,9 @@
+/* 保留宿主对路径后缀的裁切和配色。父目录的真实文本留给原生标签和路径简化插件。 */
+[data-path-label] > [data-compact-directory] > :first-child {
+  display: none;
+}
+
+[data-path-label] > [data-compact-directory]::before {
+  content: attr(data-compact-directory);
+  color: var(--dsw-alias-label-tertiary);
+}

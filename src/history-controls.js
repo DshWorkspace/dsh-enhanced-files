@@ -8,7 +8,7 @@ const menus = new WeakMap()
 const commands = new WeakMap()
 
 // 弹出菜单后可能已进入另一条历史分支，不能把旧索引应用到新的目录列表。
-function move(history, change, index) {
+export function move(history, change, index) {
   if (!history.entries[index]) return
   change(current => current === history ? { ...current, index } : current)
 }
@@ -42,9 +42,14 @@ export function historyMouse(history, change) {
     if (event.button !== 3 && event.button !== 4) return
     event.preventDefault()
     event.stopPropagation()
-    if (event.type === 'auxclick') move(history, change, history.index + (event.button === 3 ? -1 : 1))
+    // 目录加载完成时，按下时的行可能已卸载，浏览器不会再派发 auxclick。
+    // 用本标签的容器捕获指针，只在收到配对的松开事件时导航。
+    if (event.type === 'pointerdown') event.currentTarget.setPointerCapture(event.pointerId)
+    if (event.type === 'pointerup' && event.currentTarget.hasPointerCapture(event.pointerId)) {
+      move(history, change, history.index + (event.button === 3 ? -1 : 1))
+    }
   }
-  return { onMouseDown: side, onMouseUp: side, onAuxClick: side }
+  return { onPointerDown: side, onPointerUp: side, onAuxClick: side }
 }
 
 /** 以原生标签生命周期绑定现有按钮和折叠菜单的回调，不覆盖 DSH 的刷新命令。 */

@@ -15,6 +15,16 @@ export async function checkHistory(page, workspace) {
   await files.locator('[data-files-entry][data-files-path="' + nested + '"] > div > button[aria-expanded]').click({ button: 'middle' })
   await added.click()
   await root(nested)
+  // 先访问一个目录再返回。其前进分支被之后的新导航取代，但仍应出现在最近目录。
+  const manual = join(workspace, 'manual')
+  await action('address').click()
+  const input = page.locator('[data-folder-popup] input:visible')
+  await input.fill(manual)
+  await input.press('Enter')
+  await root(manual)
+  await files.locator('[data-directory-count]').waitFor()
+  await action('back').click()
+  await root(nested)
   // 不依赖上一级的自动定位，验证返回时还原独立目录的搜索词与结果。
   await files.locator('[data-files-search-toggle]').click()
   const search = files.locator('[data-files-search]')
@@ -31,6 +41,63 @@ export async function checkHistory(page, workspace) {
   await root(workspace)
   await action('up').click()
   await root(dirname(workspace))
+  // 下拉列表展示同一标签的全部位置。选早期记录时保留原来的前进分支和搜索状态。
+  const history = page.locator('[data-folder-history]:visible')
+  const entry = index => history.locator('[data-history-index="' + index + '"]')
+  await action('history').click()
+  await history.waitFor()
+  assert.deepEqual(await history.locator('[data-history-index]').evaluateAll(nodes => nodes.map(node => node.title)),
+    [nested, workspace, dirname(workspace)])
+  const previous = history.locator('[data-history-recent="' + manual + '"]')
+  await previous.waitFor()
+  assert.equal(await history.locator('[data-history-recent="' + nested + '"]').count(), 0)
+  assert.equal(await entry(2).getAttribute('aria-current'), 'location')
+  assert.ok(await entry(2).evaluate(node => node.matches(':focus')))
+  // 让上一位置的搜索在再次打开历史下拉之后完成，验证迟到的恢复不会抢走新的焦点。
+  const endpoint = '**/api/dsh-enhanced-files'
+  async function whilePending(matches, interact) {
+    const gate = Promise.withResolvers()
+    const delay = async route => {
+      if (matches(route.request().postDataJSON())) await gate.promise
+      await route.fallback()
+    }
+    await page.route(endpoint, delay)
+    try { await interact(gate.resolve) } finally {
+      gate.resolve()
+      await page.unroute(endpoint, delay)
+    }
+  }
+  const restoring = input => input?.search?.query === 'linked.txt'
+  await whilePending(restoring, async () => {
+    await Promise.all([
+      page.waitForRequest(request => request.url().endsWith('/api/dsh-enhanced-files') && restoring(request.postDataJSON())),
+      entry(0).click(),
+    ])
+    await root(nested)
+    assert.equal(await search.inputValue(), 'linked.txt')
+    assert.equal(await action('forward').isEnabled(), true)
+    await action('history').click()
+    await entry(0).waitFor()
+  })
+  await files.locator('[data-files-view="search"]').getByText('linked.txt', { exact: true }).waitFor()
+  assert.ok(await entry(0).evaluate(node => node.matches(':focus')))
+  await page.keyboard.press('ArrowDown')
+  assert.ok(await entry(1).evaluate(node => node.matches(':focus')))
+  await page.keyboard.press('Enter')
+  await root(workspace)
+  await action('history').click()
+  await entry(1).waitFor()
+  await page.keyboard.press('Escape')
+  await history.waitFor({ state: 'hidden' })
+  await root(workspace)
+  await action('forward').click()
+  await root(dirname(workspace))
+  await action('history').click()
+  await history.locator('[data-history-all]').click()
+  await page.locator('[data-quick-clear]').waitFor()
+  await page.keyboard.press('Escape')
+  await page.locator('[data-quick-panel]').waitFor({ state: 'hidden' })
+
   const menu = page.getByRole('menu')
   await action('back').click({ button: 'right' })
   await menu.getByText(nested, { exact: true }).click()
@@ -43,17 +110,25 @@ export async function checkHistory(page, workspace) {
 
   // Playwright Mouse 仅封装三个主按键，用 Chromium 原生输入接口实际按下、释放侧键。
   const cdp = await page.context().newCDPSession(page)
-  async function side(button) {
+  async function side(button, pressed) {
     const rect = await body.boundingBox()
     const point = { x: rect.x + 10, y: rect.y + 10, button, clickCount: 1 }
     await cdp.send('Input.dispatchMouseEvent', { ...point, type: 'mousePressed', buttons: button === 'back' ? 8 : 16 })
+    await pressed?.()
     await cdp.send('Input.dispatchMouseEvent', { ...point, type: 'mouseReleased', buttons: 0 })
   }
   try {
-    await side('back')
-    await root(workspace)
-    await side('forward')
-    await root(dirname(workspace))
+    // 在按下、松开侧键之间，用加载完成的列表替换鼠标所在的提示行。
+    await whilePending(request => request.path === workspace, async release => {
+      await side('back')
+      await root(workspace)
+      await body.locator('[data-files-row="loading"]').first().waitFor()
+      await side('forward', async () => {
+        release()
+        await files.locator('[data-files-entry][data-files-path="' + nested + '"]').waitFor()
+      })
+      await root(dirname(workspace))
+    })
   } finally { await cdp.detach() }
 
   // DSH Linux Web 允许用户绑定 Ctrl+Shift+Period，在隔离 Profile 从设置界面完成绑定。
@@ -70,12 +145,29 @@ export async function checkHistory(page, workspace) {
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'hidden' })
   await body.press('Control+Shift+Period')
-  const input = page.locator('[data-folder-popup] input:visible')
   assert.equal(await input.inputValue(), dirname(workspace))
   assert.ok(await input.evaluate(el => el.matches(':focus')))
+  // 已收藏的 Beta 与当前目录都应可见，名称与父目录不挤在同一行。
+  await input.fill('')
+  const suggestions = page.locator('[data-folder-options][role="listbox"]:visible')
+  await suggestions.locator('[data-address-star]').first().waitFor()
+  await suggestions.getByText('Recent', { exact: true }).waitFor()
+  const caption = suggestions.locator('[data-folder-suggestion="' + nested + '"] [data-address-caption]')
+  await caption.waitFor()
+  assert.ok(await caption.evaluate(element => {
+    const [name, parent] = element.children
+    return name.textContent === 'nested' && name.scrollWidth <= name.clientWidth &&
+      parent.getBoundingClientRect().top >= name.getBoundingClientRect().bottom
+  }))
   await input.press('Escape')
+  await suggestions.waitFor({ state: 'hidden' })
+  await input.press('Escape')
+  await action('history').click()
+  await previous.click()
+  await root(manual)
+  assert.equal(await current.getAttribute('data-dockkit-tab'), await added.getAttribute('data-dockkit-tab'))
   await page.locator('[data-dockkit-tab="' + source + '"]:visible').click()
   await added.click({ button: 'middle' })
   await root(workspace)
-  console.log('通过独立标签历史、右键跳转、鼠标侧键和快捷键绑定检查。')
+  console.log('通过独立标签历史下拉、候选分组、右键跳转、鼠标侧键和快捷键绑定检查。')
 }

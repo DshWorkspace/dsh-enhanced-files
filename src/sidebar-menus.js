@@ -7,7 +7,7 @@ import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { checkIcon } from './menu-labels.js'
 import { name } from './preferences.js'
 import { formatPath, folderInput } from './path.js'
-import { localDirectory, targetKey } from './quick-records.js'
+import { localDirectory } from './quick-records.js'
 import { canSplit, openTarget } from './open-target.js'
 
 /** 复用路径简化和地址栏的转换规则。完整、简化路径由各自原有的菜单提供。 */
@@ -74,6 +74,10 @@ async function tabActions(ctx, value, kind, signal) {
 export function installSidebarMenus(ctx, access, origins) {
   const t = ctx.locale.bind(name)
   const sidebar = ctx.locale.bind('sidebarFiles')
+  const favorite = target => ({
+    id: 'favorite', label: t('addFavorite'), icon: access.isFavorite(target) ? checkIcon : undefined,
+    run: () => access.toggle(target),
+  })
   ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({
     name: 'contextMenu.icon', key: checkIcon.key,
   }, IconCheckOutlineRegular))
@@ -90,6 +94,7 @@ export function installSidebarMenus(ctx, access, origins) {
         if (value.hostId !== undefined || !access.getSnapshot().enabled) return []
         const origin = origins.get(value)
         if (!tab && !origin) return []
+        if (origin?.previewPath) return [favorite({ kind: 'file', path: origin.previewPath })]
         const target = tab ? access.tab(sessionId, tab.id) : { kind: type, path: value.path }
         const actions = []
         if (tab) actions.push({ id: 'quick', label: t('quickAccess'), run: () => access.show() })
@@ -137,10 +142,9 @@ export function installSidebarMenus(ctx, access, origins) {
             },
           })
         }
-        const key = targetKey(target)
-        const saved = access.getSnapshot().favorites.some(item => targetKey(item) === key)
         actions.push(
-          { id: 'favorite', label: t('addFavorite'), icon: saved ? checkIcon : undefined, run: () => access.toggle(target) },
+          // 系统打开会解析符号链接，收藏必须与行尾星标使用相同的列表路径。
+          favorite(origin?.path ? { kind, path: origin.path } : target),
           copyMenu(ctx, sessionId, path, t, inherited?.copy),
         )
         if (inherited) actions.push(...inherited.desktop, ...inherited.draft)

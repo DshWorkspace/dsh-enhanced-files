@@ -72,14 +72,25 @@
   font-size: 12px;
 }
 
-[data-quick-panel] button:is([data-quick-more], [data-quick-star]) {
-  padding: 0;
-  width: 32px;
-  font-size: 18px;
-  color: var(--dsw-alias-label-tertiary);
+button[data-quick-group] {
+  width: 100%;
+  justify-content: space-between;
+  color: var(--dsw-alias-label-secondary);
 }
 
-[data-quick-panel] [data-quick-star][aria-pressed="true"] {
+button[data-quick-group] > span:last-child {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+button[data-favorite-star],
+[data-quick-panel] button[data-quick-more] {
+  flex: none;
+  width: 28px;
+  padding: 0;
+  color: var(--dsw-alias-label-secondary);
+}
+
+button[data-favorite-star][aria-pressed="true"] {
   color: var(--dsw-alias-state-business-primary);
 }
 

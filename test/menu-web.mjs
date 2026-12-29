@@ -45,6 +45,18 @@ export async function checkMenus(page, workspace) {
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), workspace)
   }
 
+  // 菜单归还焦点给标题时不应重新弹出面包屑，只有再次悬停或主动操作才打开。
+  for (const saved of [false, true]) {
+    await title.hover()
+    await popup.waitFor()
+    await title.click(right)
+    await checkMenuMark(menu, 'Add to favorites', saved)
+    await choose('Add to favorites')
+    await page.mouse.move(80, 400)
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+    assert.equal(await popup.count(), 0, '收藏菜单关闭后不应重新遮挡文件列表')
+  }
+
   const body = files.locator('[data-files-body]')
   const hidden = row(join(workspace, '.private.txt'))
   const eye = files.locator('[data-files-show-hidden]')

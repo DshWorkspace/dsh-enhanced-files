@@ -5,6 +5,9 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import tree from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/FileTree.module.css'
 import { middleClick } from './path-menu.js'
+import { FavoriteStar } from './favorite-star.jsx'
+import { targetKey } from './quick-records.js'
+import { installCompactPath } from './compact-path.js'
 import { quickResults } from './quick-results.js'
 import './quick-panel.css'
 
@@ -16,11 +19,10 @@ function sessionLabel(tab, t) {
   return [tab.source, tab.title || t('quickUntitled')].filter(Boolean).join(' · ')
 }
 
-function Result({ row, t, id, selected, expanded, select, open, toggle, more }) {
-  const { path, kind, tab, tabs, name, favorite } = row
+function Result({ row, t, id, selected, expanded, select, open, access, more }) {
+  const { path, kind, tab, tabs, name } = row
   const title = row.workspaceNames[0] || name
   const source = tabs.length ? sessionLabel(tabs[0], t) + (tabs.length > 1 ? ' +' + (tabs.length - 1) : '') : ''
-  const star = t(favorite ? 'removeFavorite' : 'addFavorite')
   return <div className={selected ? tree.row + ' ' + tree.current : tree.row}
     data-quick-path={path} data-quick-tab={tab?.tabId} onContextMenu={more}
     onMouseMove={event => { if (event.movementX || event.movementY) select() }}>
@@ -34,8 +36,7 @@ function Result({ row, t, id, selected, expanded, select, open, toggle, more }) 
       </span>
       {!tab && source && <span className={tree.name} data-quick-source="">{source}</span>}
     </button>
-    <Button size="sm" data-quick-star="" title={star} aria-label={star} aria-pressed={favorite}
-      onClick={() => toggle({ path, kind })}>{favorite ? '★' : '☆'}</Button>
+    <FavoriteStar access={access} t={t} target={row} data-quick-star="" />
     <Button size="sm" data-quick-more="" title={t('quickMore')} aria-label={t('quickMore')}
       aria-haspopup="menu" aria-expanded={expanded} onClick={more}><IconEllipsisOutlineRegular size={16} /></Button>
   </div>
@@ -65,7 +66,7 @@ function Panel({ ctx, access, t, state }) {
   const input = useRef(null)
   const list = useRef(null)
   const composition = useRef(null)
-  const [filter, setFilter] = useState('all')
+  const [filter, setFilter] = useState(state.panel.filter)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState('')
   const [menu, setMenu] = useState()
@@ -76,6 +77,7 @@ function Panel({ ctx, access, t, state }) {
   const filters = Object.entries(categories).map(([value, key]) => ({
     value, label: <span data-quick-filter={value}>{t(key)}</span>, id: prefix + value, panelId: prefix,
   }))
+  useLayoutEffect(() => installCompactPath(list.current), [])
   useLayoutEffect(() => {
     composition.current = observeComposition(document)
     return () => composition.current.dispose()
@@ -134,12 +136,24 @@ function Panel({ ctx, access, t, state }) {
     } else if (key === 'ContextMenu' || (event.shiftKey && key === 'F10')) more(current, event)
   }
 
+  function switchCategory(value) {
+    setFilter(value)
+    reset()
+  }
+
   function group(row, previous) {
     if (filter === 'tabs' && row.tab.sessionId !== previous?.tab.sessionId) {
       const label = sessionLabel(row.tab, t)
-      return row.tab.sessionId === state.panel.sessionId ? t('quickCurrent') + ' · ' + label : label
+      const heading = row.tab.sessionId === state.panel.sessionId ? t('quickCurrent') + ' · ' + label : label
+      return <div className={tree.note + ' ' + tree.name} title={heading}>{heading}</div>
     }
-    if (filter === 'all' && !query.trim() && row.category !== previous?.category) return t(categories[row.category])
+    if (filter !== 'all' || query.trim() || row.category === previous?.category) return null
+    const { category } = row
+    const count = category === 'tabs' ? state.tabs.length : new Set(state[category].map(targetKey)).size
+    return <Button size="sm" data-quick-group={category} onClick={() => switchCategory(category)}>
+      <span>{t(categories[category])}</span>
+      <span>{t('quickShowAll', { count: String(count) })}</span>
+    </Button>
   }
 
   return <Modal open headless title={t('quickAccess')} onClose={() => access.hide()} className="dsh-quick-access">
@@ -155,21 +169,19 @@ function Panel({ ctx, access, t, state }) {
           role="combobox" aria-expanded="true" aria-controls={prefix + 'list'} aria-activedescendant={current && prefix + index}
           onChange={event => { setQuery(event.target.value); reset() }} onKeyDown={keydown} />
         <SegmentedTabs size="sm" items={filters} label={t('quickCategories')} value={filter}
-          onChange={category => { setFilter(category); reset() }} />
+          onChange={switchCategory} />
       </header>
       {error && <div data-quick-error="" role="alert">{error}</div>}
       <div role="tabpanel" id={prefix} aria-labelledby={prefix + filter} data-quick-results="" ref={list}>
-        {!current && <div role="status">{t(query.trim() ? 'quickNoMatch' : 'quickEmpty')}</div>}
+        {!current && <div role="status">{t(query.trim() ? 'quickNoMatch'
+          : filter === 'favorites' ? 'quickEmptyFavorites' : 'quickEmpty')}</div>}
         <div role="listbox" id={prefix + 'list'} aria-label={t(categories[filter])}>
-          {rows.map((row, offset) => {
-            const label = group(row, rows[offset - 1])
-            return <div role="presentation" key={row.key}>
-              {label && <div className={tree.note + ' ' + tree.name} title={label}>{label}</div>}
-              <Result row={row} t={t} id={prefix + offset} selected={index === offset}
-                expanded={menu?.row.key === row.key} select={() => setSelected(row.key)} open={open}
-                toggle={target => access.toggle(target)} more={event => more(row, event)} />
-            </div>
-          })}
+          {rows.map((row, offset) => <div role="presentation" key={row.key}>
+            {group(row, rows[offset - 1])}
+            <Result row={row} t={t} id={prefix + offset} selected={index === offset}
+              expanded={menu?.row.key === row.key} select={() => setSelected(row.key)} open={open}
+              access={access} more={event => more(row, event)} />
+          </div>)}
         </div>
       </div>
       {filter === 'recent' && <footer>

@@ -25,6 +25,28 @@ export async function checkQuick(page, workspace, other) {
   const { panel, input, show, filter, item } = controls(page)
   const selected = page.locator('[data-dockkit-tab][aria-selected=true]:visible')
   const before = await selected.getAttribute('data-dockkit-tab')
+  const files = page.locator('[data-files-page]:visible')
+  const active = category => panel.locator('[role="tab"][aria-selected=true] [data-quick-filter="' + category + '"]').waitFor()
+  async function direct(action, category) {
+    await files.locator('[data-folder-action="' + action + '"]').click()
+    await active(category)
+  }
+  async function close() {
+    await input.press('Escape')
+    await panel.waitFor({ state: 'hidden' })
+  }
+  await direct('favorites', 'favorites')
+  await panel.getByRole('status').filter({ hasText: /☆/ }).waitFor()
+  await close()
+  await direct('recent', 'recent')
+  await item(workspace).waitFor()
+  await close()
+  await direct('quickAccess', 'all')
+  await panel.locator('[data-quick-group="recent"]').click()
+  await active('recent')
+  await item(workspace).waitFor()
+  await close()
+  assert.equal(await selected.getAttribute('data-dockkit-tab'), before)
   const queries = []
   const track = request => {
     if (/workspaceFiles|dsh-enhanced-files/.test(request.url())) queries.push(request.url())
@@ -38,7 +60,10 @@ export async function checkQuick(page, workspace, other) {
   await item(workspace).waitFor()
   await filter('workspaces')
   await input.fill('Beta')
-  await item(other).locator('[data-quick-star]').click()
+  const star = item(other).locator('[data-quick-star]')
+  assert.equal(await star.getAttribute('aria-pressed'), 'false')
+  await star.click()
+  assert.equal(await star.getAttribute('aria-pressed'), 'true')
   await filter('favorites')
   assert.equal(await input.inputValue(), 'Beta')
   await item(other).waitFor()
@@ -46,13 +71,15 @@ export async function checkQuick(page, workspace, other) {
   assert.deepEqual(queries, [])
   await input.press('Enter')
   await panel.waitFor({ state: 'hidden' })
-  const files = page.locator('[data-files-page]:visible')
   await files.locator('[data-files-root="' + other + '"]').waitFor()
   await files.getByText('linked.txt', { exact: true }).waitFor()
   await files.locator('[data-folder-action="up"]').click()
   await files.locator('[data-files-root="' + dirname(other) + '"]').waitFor()
   await selected.filter({ hasText: 'beta' }).waitFor()
   await show()
+  await panel.locator('[data-quick-group="favorites"]').click()
+  await active('favorites')
+  await item(other).waitFor()
   await filter('tabs')
   await item(dirname(other)).waitFor()
   await filter('favorites')
@@ -87,7 +114,7 @@ export async function checkQuick(page, workspace, other) {
   await filter('favorites')
   await item(other).waitFor()
   await input.press('Escape')
-  console.log('通过快速访问四类来源、工作区直达、目录标签标题与收藏位置检查。')
+  console.log('通过收藏与最近访问直达、首页分组、快速访问四类来源、工作区和标签位置检查。')
 }
 
 /** Beta 仍在编写草稿。先在本地查看 Alpha 的目录，再明确选择返回来源文档。 */

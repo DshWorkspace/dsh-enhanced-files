@@ -72,7 +72,8 @@ export function restoreFolder(entry, paneId, store, face, signal) {
       if (offset !== undefined) body.scrollTop = offset
       if (!snapshot.focus) return
       const active = document.activeElement
-      if (active !== document.body && !navigator.closest('[data-folder-host]')?.contains(active)) return
+      // 搜索或逐层列目录可能很晚才完成。用户已聚焦其他控件时，不把焦点拉回旧选中项。
+      if (active !== document.body && active !== body) return
       const target = snapshot.focus.search ? navigator.querySelector('[data-files-search]')
         : snapshot.focus.path ? body.querySelector('[data-files-path="' + CSS.escape(snapshot.focus.path) + '"] button') : body
       target?.focus({ preventScroll: true })

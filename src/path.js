@@ -6,6 +6,11 @@ const networkShare = /^(?:\\\\|\/\/)[^/\\]+[/\\][^/\\]+(?:[/\\]|$)/
 const wslDrive = /^\/mnt\/([a-zA-Z])(?:\/|$)/
 const location = /(?::\d+(?::\d+|-\d+)?|#L\d+(?:-L\d+)?)$/i
 
+/** UNC 共享根和 WSL 挂载点应整体保留，避免将盘符所在目录当成普通父目录缩写。 */
+export function pathRootLength(path) {
+  return (networkShare.exec(path) ?? wslDrive.exec(path) ?? drive.exec(path))?.[0].length ?? 0
+}
+
 function absolutePath(value) {
   if (typeof value !== 'string') return undefined
   const windows = drive.test(value) || networkShare.test(value)

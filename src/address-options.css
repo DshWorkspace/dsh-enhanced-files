@@ -1,0 +1,37 @@
+[data-folder-history],
+[data-folder-options][role="listbox"] {
+  width: min(468px, 100vw - 28px);
+}
+
+[data-folder-history] [data-history-current] {
+  color: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+[data-folder-history] [data-history-all] {
+  margin-top: 4px;
+  width: 100%;
+  color: var(--dsw-alias-state-business-primary);
+}
+
+[data-folder-history] [data-history-all]:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+/* 候选名占独立的一行，父目录使用原生 PathLabel 从左侧淡出，始终保留最接近目标的部分。 */
+[data-folder-suggestion] [data-address-caption] {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+[data-folder-suggestion] [data-address-caption] [data-path-label] {
+  pointer-events: none;
+}
+
+[data-folder-suggestion] [data-address-star] {
+  display: flex;
+  color: var(--dsw-alias-state-business-primary);
+}

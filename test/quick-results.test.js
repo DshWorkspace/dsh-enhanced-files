@@ -50,3 +50,15 @@ test('共享盘符拼写不合并不同 POSIX 路径、工作树或目标类型'
   assert.equal(quickResults(snapshot, 'all', 'c:/repo/readme').length, 1)
   assert.deepEqual(quickResults(snapshot, 'all', '/repo/docs').map(row => row.kind), ['file', 'directory'])
 })
+
+test('首页只对已经展示的目标去重，旧收藏仍能从最近访问和已打开找到', () => {
+  const favorites = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'].map(name => ({ kind: 'directory', path: '/' + name }))
+  const recent = [favorites[2], favorites[4]]
+  const tabs = [favorites[4], favorites[5]].map((item, index) => ({ ...item, sessionId: 'other', tabId: String(index) }))
+  const rows = quickResults({ panel, favorites, recent, tabs, workspaces: [] }, 'all', '')
+  assert.deepEqual(rows.map(row => row.path), favorites.map(item => item.path))
+  assert.deepEqual(rows.map(row => row.category), ['favorites', 'favorites', 'favorites', 'favorites', 'recent', 'tabs'])
+  assert.ok(rows.every(row => row.favorite))
+  assert.equal(rows[4].recency, 1)
+  assert.deepEqual(rows[4].tabs, [tabs[0]])
+})

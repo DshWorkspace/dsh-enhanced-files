@@ -17,6 +17,7 @@ import { checkView } from './view-web.mjs'
 import { checkTemporaryPreview } from './preview-web.mjs'
 import { checkHistory } from './history-web.mjs'
 import { checkTabManagement } from './tab-web.mjs'
+import { checkFileToolbar } from './file-toolbar-web.mjs'
 import { checkMenus } from './menu-web.mjs'
 import { checkTerminalMenu, observeTerminalInput } from './terminal-web.mjs'
 import { checkLabelUpdates } from './labels-web.mjs'
@@ -267,6 +268,7 @@ try {
   await checkQuick(page, alpha, betaWorkspace)
   await checkTerminalMenu(page, alpha, terminalInput)
   await checkMenus(page, alpha, external)
+  await checkFileToolbar(page, home, alpha)
   await checkHistory(page, alpha)
   await checkTabManagement(page, alpha)
   await checkMultiselect(page, alpha)

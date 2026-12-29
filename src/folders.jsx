@@ -6,16 +6,18 @@ import { FilesBody } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/F
 import { treeRootOf } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/workspace-tree.ts'
 import { name } from './preferences.js'
 import { adaptPreview, localSessionFile, useSessionLocation } from './preview-slots.js'
-import { folderRowMenu, installPathMenus } from './path-menu.js'
+import { folderRowMenu, installPathMenus, pathHeaderMenu } from './path-menu.js'
 import { HiddenToggle, installHiddenFiles } from './hidden-files.jsx'
 import { folderView } from './folder-view.js'
 import { installTemporaryPreview } from './temporary-preview.jsx'
 import { installMultiSelect } from './multiselect.jsx'
-import { DirectoryListing, useDirectoryView } from './directory-listing.jsx'
+import { DirectoryListing } from './directory-listing.jsx'
 import { installHistoryControls, historyMouse } from './history-controls.js'
 import { installTabManagement } from './tab-management.js'
 import { historyFor, remember, visit } from './folder-history.js'
-import { folderAccessory, FolderTools, PathNavigation } from './folder-navigation.jsx'
+import { folderAccessory, FolderTools } from './folder-navigation.jsx'
+import { PathNavigation } from './path-navigation.jsx'
+import { FavoriteStar } from './favorite-star.jsx'
 import { FolderMenu } from './folder-menu.jsx'
 import { quickAccess } from './quick-access.js'
 import { installQuickEntry } from './quick-entry.jsx'
@@ -42,8 +44,7 @@ function DirectoryAction({ ctx, absolutePath }) {
 // 只给目录页的树和搜索结果绑定手势。文件预览旁的工作区导航原样传递。
 function bindTree(entry, t) {
   const Native = entry.component
-  function Navigator({ directoryView, folderEntry, accessory, rowMenu, ...props }) {
-    const view = useDirectoryView(folderEntry)
+  function Navigator({ directoryView, view, accessory, rowMenu, ...props }) {
     if (!accessory) return <Native {...props} />
     const files = directoryView ?? props
     const render = (slot, input, options) => slot !== 'sidebar.files.tree'
@@ -53,9 +54,7 @@ function bindTree(entry, t) {
           ...options, slots: { ...options?.slots, accessory: action },
         })}
       </DirectoryListing>
-    return <FolderMenu rowMenu={rowMenu} files={files} view={view}>
-      <Native {...props} {...directoryView} useContextMenu={() => rowMenu} renderFactorySlot={render} />
-    </FolderMenu>
+    return <Native {...props} {...directoryView} useContextMenu={() => rowMenu} renderFactorySlot={render} />
   }
   entry.component = Navigator
   return () => { if (entry.component === Navigator) entry.component = Native }
@@ -106,30 +105,37 @@ function FolderPage({ ctx, initial, project, info, props, visibility, external, 
     sessionId, selection,
   }), [menu, enter, openBackground, info.panel.id, visibility, sessionId, preview, selection])
   const accessory = useMemo(() => folderAccessory(enter, view?.links, t,
-    path => rowMenu.getTriggerProps({ kind: 'directory', value: { sessionId, path } })),
-    [enter, view, t, rowMenu, sessionId])
+    path => rowMenu.getTriggerProps({ kind: 'directory', value: { sessionId, path } }), access),
+    [enter, view, t, rowMenu, sessionId, access])
   const target = { ...info, tab: {
     ...tab, signal: view?.lifetime.signal ?? tab.signal,
     navigation: { ...tab.navigation, params: { path: reveal } },
   } }
-  const files = ctx.locale.bind('sidebarFiles')
-  const renderFactorySlot = (slot, input, options) => props.renderFactorySlot(slot,
-    slot === navigator ? { ...input, folderEntry: entry, directoryView: view, accessory, rowMenu } : input, options)
-  // 原生工作区的选择器和独立浏览的订阅使用不同的 React hooks，随浏览根一起换实例。
+  const nativeT = ctx.locale.bind('sidebarFiles')
+  const files = view ?? props
+  // 操作区和原生文件树共用当前层的视图选项与菜单目标，不复制一套菜单回调。
   return <PathNavigation activeMenu={ctx.contextMenus.active} key={root} path={root} enter={enter} t={t} home={ctx.remote.$host?.home}
-    mouse={historyMouse(history, change)} {...{ menu, tab, sessionId, project, access, openBackground }} showHidden={visibility}>
-    {edit => <>
-      <FolderVisit files={view ?? props} {...{ info, root, access, sessionId, project, initial }} />
-      <Body {...props} {...view} t={files} useTabInfo={() => target} useContextMenu={() => rowMenu.header}
-      renderFactorySlot={renderFactorySlot}
-      renderSlot={(slot, input) => <>
-        <FolderTools menu={menu} files={view ?? props} info={info} history={history} change={change} enter={enter} t={t} edit={edit} />
-        {external ? <>
-          <HiddenToggle visibility={visibility} t={files} />
-          <DirectoryAction ctx={ctx} absolutePath={root} />
-        </> : props.renderSlot(slot, input)}
-      </>} />
-    </>}
+    mouse={historyMouse(history, change)} {...{ menu, tab, sessionId, project, access, openBackground, history, change }} showHidden={visibility}>
+    {(edit, toggleHistory, expanded) => <FolderMenu rowMenu={rowMenu} files={files} entry={entry}>
+      {(listing, blank) => <>
+        <FolderVisit {...{ files, info, root, access, sessionId, project, initial }} />
+        <Body {...props} {...view} t={nativeT} useTabInfo={() => target} useContextMenu={() => rowMenu.header}
+          renderFactorySlot={(slot, input, options) => props.renderFactorySlot(slot,
+            slot === navigator ? { ...input, view: listing, directoryView: view, accessory, rowMenu } : input, options)}
+          renderSlot={(slot, input) => <>
+            <FolderTools {...{ menu, files, info, history, change, enter, t, edit, access, toggleHistory, expanded }} />
+            <div data-folder-handoff="">
+              {external ? <>
+                <HiddenToggle visibility={visibility} t={nativeT} />
+                <DirectoryAction ctx={ctx} absolutePath={root} />
+              </> : props.renderSlot(slot, input)}
+            </div>
+            <div data-folder-more="">{props.renderFactorySlot('contextMenu.button', {
+              target: blank, label: t('quickMore'), size: 'sm',
+            })}</div>
+          </>} />
+      </>}
+    </FolderMenu>}
   </PathNavigation>
 }
 
@@ -208,7 +214,15 @@ export function installFolders(ctx, config) {
         if (!namesDirectory(meta.failure)) return <PathNavigation activeMenu={scope.contextMenus.active} path={root} file t={t}
           {...{ menu, tab, access, openBackground }} showHidden={visibility} sessionId={props.sessionId} project={cwd}
           enter={browsePath => tab.actions.openTab('files', { params: { browsePath } })}>
-          {() => <Native {...props} renderSlot={renderSlot} />}
+          {() => <Native {...props} useContextMenu={() => pathHeaderMenu(menu.getTriggerProps, info.panel.id, root)}
+            renderSlot={(slot, input, options) => {
+              const content = renderSlot(slot, input, options)
+              if (slot !== 'sidebar.right.tab.document.actions') return content
+              return <>
+                <FavoriteStar data-preview-star="" access={access} t={t} target={{ path: root, kind: 'file' }} />
+                {content}
+              </>
+            }} />}
         </PathNavigation>
         if (!loaded) return null
         if (revealableDirectory(file, props.sessionId, cwd)) return <Native {...props} />

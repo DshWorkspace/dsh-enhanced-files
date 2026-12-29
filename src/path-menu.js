@@ -43,25 +43,33 @@ export function middleClick(open) {
   }
 }
 
+// 记录标题所属的实际面板，浮窗和另一分栏的预览不能误用当前活动标签。
+export function pathHeaderMenu(trigger, paneId, previewPath) {
+  return {
+    getTriggerProps(target, ...args) {
+      if (target?.value && (!previewPath || target.kind === 'file' && target.value.paneId === paneId)) {
+        origins.set(target.value, { paneId, previewPath })
+      }
+      return trigger(target, ...args)
+    },
+  }
+}
+
 /** 只装饰 FileNavigator 为列表行生成的目标，保留原生文件类型、面板与键盘菜单绑定。 */
 export function folderRowMenu(trigger, enter, openInBackground, paneId, visibility, sessionId, preview) {
   return {
     paneId,
-    header: {
-      getTriggerProps(target, ...args) {
-        origins.set(target.value, { paneId })
-        return trigger(target, ...args)
-      },
-    },
+    header: pathHeaderMenu(trigger, paneId),
     blank(path, commands) {
       const value = { sessionId, path }
       origins.set(value, { paneId, commands, visibility })
-      return trigger({ kind: 'directory', value })
+      const target = { kind: 'directory', value }
+      return { target, ...trigger(target) }
     },
     getTriggerProps(target, ...args) {
       const menu = trigger(target, ...args)
       const { kind, value } = target
-      origins.set(value, { paneId, enter })
+      origins.set(value, { paneId, enter, path: value.path })
       return { ...menu, ...middleClick(() => openInBackground(value.path, kind)),
         ...kind === 'file' ? preview.row(sessionId, paneId, value.path) : {} }
     },

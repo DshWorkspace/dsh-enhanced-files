@@ -70,7 +70,7 @@ export function quickAccess(ctx) {
     pending?.abort()
     if (getSnapshot().panel) update({ panel: undefined, tabs: [], workspaces: [] })
   }
-  function show() {
+  function show(filter = 'all') {
     const state = getSnapshot()
     const sessionId = sidebar.mounted.getSnapshot()
     if (!sessionId || !state.enabled || state.panel) return
@@ -78,7 +78,7 @@ export function quickAccess(ctx) {
     const cwd = localDirectory(list, sessionId)
     if (!cwd) return
     const title = list.byId[sessionId].title || workspaceTitleOf(cwd)
-    update({ panel: { sessionId, title }, ...inventory(ctx, state.positions) })
+    update({ panel: { sessionId, title, filter }, ...inventory(ctx, state.positions) })
   }
   function tab(sessionId, tabId) {
     const record = sidebar.openTabs.getSnapshot().find(item => item.sessionId === sessionId && item.tabId === tabId)
@@ -167,11 +167,19 @@ export function quickAccess(ctx) {
     ]
     return () => { lifetime.abort(); pending?.abort(); stops.forEach(stop => stop()) }
   })
+  // 目录页可同时绘制大量星标，同一份收藏列表只需建立一次路径索引。
+  const indexes = new WeakMap()
+  function isFavorite(item) {
+    const { enabled, favorites } = getSnapshot()
+    if (!enabled) return
+    if (!indexes.has(favorites)) indexes.set(favorites, new Set(favorites.map(targetKey)))
+    return indexes.get(favorites).has(targetKey(item))
+  }
   return {
-    getSnapshot, subscribe, show, hide, open, tab,
+    getSnapshot, subscribe, show, hide, open, tab, isFavorite,
     toggle(item) {
       const { favorites } = getSnapshot()
-      remember({ favorites: updateTargets(favorites, item, !favorites.some(entry => targetKey(entry) === targetKey(item))) })
+      remember({ favorites: updateTargets(favorites, item, !isFavorite(item)) })
     },
     remove(item) { remember({ recent: updateTargets(getSnapshot().recent, item, false) }) },
     clear() { remember({ recent: [] }) },

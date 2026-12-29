@@ -1,10 +1,13 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives'
-import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { FileTypeIcon, PathLabel } from '@deepseek-ai/dsh-client-ui-primitives'
+import { pathPartsOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { childPath } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/store.ts'
 import tree from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/FileTree.module.css'
 import { addressLevels, folderInput, inspectAddress } from './path.js'
 import { requestDirectory } from './folder-view.js'
+import { targetKey } from './quick-records.js'
+import { FavoriteIcon } from './favorite-star.jsx'
+import './address-options.css'
 
 /** 面包屑和输入框都只查询指定父目录的直接子项。文本变化后不展示、不接受旧候选。 */
 function useMatches(levels, showHidden, directoriesOnly) {
@@ -61,8 +64,11 @@ export function AddressEditor({ current, project, home, access, showHidden, go, 
   const rows = useMemo(() => {
     if (!levels) return []
     if (levels.length) return result?.rows ?? []
-    const saved = [...favorites, ...recent]
-    return [...new Map(saved.map(item => [item.path, item])).values()]
+    const starred = new Set(favorites.map(targetKey))
+    return [
+      ...favorites.map(item => ({ ...item, group: 'quickFavorites' })),
+      ...recent.filter(item => !starred.has(targetKey(item))).map(item => ({ ...item, group: 'quickRecent' })),
+    ]
   }, [levels, favorites, recent, result])
   const active = rows[selected]
   useLayoutEffect(() => {
@@ -131,14 +137,24 @@ export function AddressEditor({ current, project, home, access, showHidden, go, 
     </form>
     {error && <p className={tree.note} role="alert">{error}</p>}
     <div data-folder-options="" id={listId} role="listbox" aria-label={t('addressMatches')} hidden={!rows.length}>
-      {rows.map((row, index) => <button type="button" key={row.path} id={listId + index} role="option"
-        title={row.path} data-folder-suggestion={row.path} tabIndex={-1} aria-selected={index === selected}
-        className={tree.action} onMouseDown={event => event.preventDefault()} onClick={() => open(row.path)}>
-        {row.kind === 'directory' ? <FileTypeIcon kind="folder" size={16} /> : <FileTypeIcon path={row.path} size={16} />}
-        <span className={tree.name}>{row.name ?? (workspaceTitleOf(row.path) || row.path)}</span>
-        {row.fromProject && <small>{t('addressProject')}</small>}
-        {(row.fromProject || !row.name) && <small className={tree.name}>{row.path}</small>}
-      </button>)}
+      {rows.map((row, index) => {
+        const { name, directory } = pathPartsOf(row.path)
+        return <Fragment key={targetKey(row)}>
+          {row.group && row.group !== rows[index - 1]?.group &&
+            <div className={tree.note} role="presentation">{t(row.group)}</div>}
+          <button type="button" id={listId + index} role="option"
+            title={row.path} data-folder-suggestion={row.path} tabIndex={-1} aria-selected={index === selected}
+            className={tree.action} onMouseDown={event => event.preventDefault()} onClick={() => open(row.path)}>
+            {row.kind === 'directory' ? <FileTypeIcon kind="folder" size={16} /> : <FileTypeIcon path={row.path} size={16} />}
+            <span data-address-caption="">
+              <span>{row.name ?? name}</span>
+              {directory && <PathLabel path={directory} data-files-path="" />}
+            </span>
+            {row.fromProject && <small>{t('addressProject')}</small>}
+            {row.group === 'quickFavorites' && <span data-address-star=""><FavoriteIcon /></span>}
+          </button>
+        </Fragment>
+      })}
     </div>
     {result?.truncated && <p className={tree.note}>{t('addressTruncated')}</p>}
   </>

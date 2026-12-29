@@ -58,7 +58,7 @@ async function checkBackgroundTabs(page, folder, file, text) {
   const count = await tabs.count()
   const body = page.locator('[data-files-page]:visible')
   const directory = body.locator('[data-files-path="' + folder + '"] > div > button[aria-expanded]')
-  const fileButton = body.locator('[data-files-path="' + join(folder, file) + '"] button')
+  const fileButton = body.locator('[data-files-path="' + join(folder, file) + '"] > div > button')
   const search = body.locator('[data-files-search]:visible')
   const query = await search.isVisible() ? await search.inputValue() : undefined
   const entries = [directory, fileButton, directory, fileButton]
@@ -291,7 +291,7 @@ export async function checkDirectories(page, workspace, external) {
   await privateFile.waitFor()
   assert.equal(await action('forward').isDisabled(), true)
   await title.focus()
-  await title.press('Enter')
+  await title.press('Space')
   await step('/').click()
   await location('/').waitFor()
   assert.equal(await action('up').isDisabled(), true)
