@@ -18,7 +18,7 @@ function index(path, name, tree, parents) {
   const crumbs = [...parents, { path, name }]
   const entries = Object.entries(tree).map(([child, children]) =>
     index((path === '/' ? '' : path) + '/' + child, child, children, crumbs))
-  levels.set(path, { path, name, crumbs, entries, home })
+  levels.set(path, { path, name, crumbs, entries, home: start })
   return crumbs.at(-1)
 }
 index('/', '/', { home: { demo: { Documents: {}, Downloads: {}, Projects: projects, Videos: {} } } }, [])

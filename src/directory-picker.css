@@ -1,4 +1,4 @@
-/* 复用 DSH 目录弹窗的表头、目录行和底栏，只改变单栏布局与地址候选的摆放。 */
+/* 复用 DSH 目录弹窗的表头、目录行和底栏。两栏等宽，各自滚动。 */
 [data-directory-picker] {
   display: flex;
   flex-direction: column;
@@ -57,6 +57,11 @@
   box-shadow: var(--dsw-elevation-prominent);
 }
 
+/* 有两栏时把补全留在当前目录一侧，保留左栏标题的「选择」和同级切换。 */
+[data-directory-picker]:has([data-picker-parent]) [data-picker-options] {
+  inset-inline-start: calc(50% + 4px);
+}
+
 [data-picker-address] form, [data-picker-search]:focus-within {
   border-color: var(--dsw-alias-state-business-primary);
 }
@@ -89,24 +94,77 @@
 
 [data-picker-new] {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   padding-bottom: 8px;
-  overflow-wrap: anywhere;
 }
 
-[data-picker-list] {
+[data-directory-picker] [data-picker-content] { padding: 6px 14px 10px; }
+[data-directory-picker] [data-picker-columns] { gap: 10px; }
+[data-picker-column], [data-picker-placeholder] {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
+}
+
+[data-picker-placeholder] {
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+[data-picker-heading] {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  height: 36px;
+  padding-left: 5px;
+}
+
+[data-picker-heading] strong,
+[data-picker-new] span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+[data-picker-heading] strong { font-weight: 550; }
+[data-picker-heading] small { flex: none; padding-right: 6px; color: var(--dsw-alias-label-secondary); }
+[data-picker-heading] [data-picker-parent] {
+  flex: none;
+  color: var(--dsw-alias-state-business-primary);
+}
+
+[data-picker-column] [role="status"], [data-picker-list] > div:not([data-picker-row]) {
+  padding-right: 4px;
+}
+
+[data-picker-target] {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 0 20px 10px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+
+[data-picker-target] > :first-child { flex: none; }
+
+[data-picker-column] [data-picker-list] {
+  min-width: 0;
+  min-height: 0;
+  padding-right: 2px;
   outline: none;
   overscroll-behavior: contain;
 }
 
 [data-picker-row] { box-sizing: border-box; }
-[data-picker-row] > [data-picker-enter] {
-  display: grid;
-  place-items: center;
-  height: 100%;
-  width: 32px;
-}
 
 [data-picker-list]:focus-visible [data-picker-row][data-active] {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
@@ -140,6 +198,12 @@
   [data-picker-action="hidden"] span { display: none; }
   [data-directory-picker] [data-picker-create] { width: 34px; padding: 0; }
   [data-directory-picker] > header, [data-directory-picker] > footer { padding: 8px; }
+  [data-directory-picker] [data-picker-content] { padding: 2px 6px 6px; }
+  [data-directory-picker] [data-picker-columns] { gap: 4px; }
+  [data-picker-heading] { height: 32px; }
+  [data-picker-heading] [data-picker-parent] { padding-inline: 5px; }
+  [data-picker-target] { padding: 0 10px 6px; }
+  [data-picker-row] > svg:last-child { display: none; }
   [data-directory-picker] > header { gap: 4px; }
   [data-picker-options] { inset-inline: 6px; }
   [data-directory-picker] > header [data-folder-access] button { width: 28px; }

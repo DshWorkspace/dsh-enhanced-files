@@ -4,7 +4,7 @@ import { Button } from '@deepseek-ai/dsh-client-ui-primitives/src/client/Button.
 import { ICON_ARTWORK } from '@deepseek-ai/dsh-client-ui-primitives/src/client/icons/artwork.ts'
 import css from '@deepseek-ai/dsh-client-ui-directory-picker-browse/src/client/DirectoryBrowser.module.css'
 import { usePickerNavigation } from '../../../src/picker-navigation.js'
-import { directory, display, home, start, tasks, workspace } from './folders.js'
+import { directory, display, home, tasks, workspace } from './folders.js'
 import './demo.css'
 
 const variants = {
@@ -24,11 +24,11 @@ function Tool({ name, label, ...props }) {
   return <Button size="sm" title={label} aria-label={label} {...props}><Icon name={name} /></Button>
 }
 
-function Row({ row, mode, chosen, nav }) {
+function Row({ row, mode, chosen, nav, check }) {
   return <div className={css.row + (chosen ? ' ' + css.rowSelected : '')} data-chosen={chosen}>
     {mode === 'B' && <button className="radio" data-radio={row.name} aria-label={'选中 ' + row.name}
-      aria-pressed={chosen} onClick={() => nav.select(chosen ? undefined : row.path)}><span /></button>}
-    <button className="enter" data-enter={row.name} title={row.name} onClick={() => nav.load(row.path)}>
+      aria-pressed={chosen} onClick={() => check(chosen ? undefined : row)}><span /></button>}
+    <button className="enter" data-enter={row.name} title={row.name} onClick={() => row !== nav.parent?.current && nav.load(row.path)}>
       <Icon name={chosen ? 'folder-open' : 'folder-close'} size={17} />
       <span className={css.rowName}>{row.name}</span>
       {mode !== 'A' && <Icon name="chevron-right-outline" size={13} />}
@@ -43,15 +43,17 @@ function Picker({ mode, task, score, reset, next }) {
   const [attempt, setAttempt] = useState(null)
   const [count, setCount] = useState(0)
   const [visited, setVisited] = useState(false)
+  const [checked, check] = useState()
   const nav = usePickerNavigation(workspace, visibility, choose, !!attempt)
   const { level, history } = nav
-  const target = nav.selected ?? level
+  const target = checked ?? level
   const parent = directory(level?.crumbs.at(-2)?.path)
   const miller = mode === 'C'
-  const left = miller && level?.path !== start && parent
+  const left = miller && nav.parent
   const clicks = useRef(0)
 
   useLayoutEffect(() => {
+    check(undefined)
     if (task?.via && level?.path === task.via) setVisited(true)
   }, [level, task])
 
@@ -68,7 +70,7 @@ function Picker({ mode, task, score, reset, next }) {
   const rows = <section className="level">
     {level && <div className="column-title"><b>{level.name}</b><small>{nav.rows.length} 个目录</small></div>}
     <div className={css.column} ref={nav.list} tabIndex={-1}>
-      {nav.rows.map(row => <Row key={row.path} {...{ row, mode, nav }} chosen={row === nav.selected} />)}
+      {nav.rows.map(row => <Row key={row.path} {...{ row, mode, nav, check }} chosen={row === checked} />)}
       {!nav.rows.length && <p className="empty">没有子目录</p>}
     </div>
   </section>
@@ -101,8 +103,8 @@ function Picker({ mode, task, score, reset, next }) {
             <button className="pick" data-parent="" title={'选择 ' + display(parent.path)}
               onClick={() => nav.load(parent.path, { confirm: true })}>选择</button>
           </div>
-          <div className={css.column}>
-            {parent.entries.map(row => <Row key={row.path} {...{ row, mode, nav }} chosen={row.path === level.path} />)}
+          <div className={css.column} ref={nav.parentList}>
+            {nav.siblings.map(row => <Row key={row.path} {...{ row, mode, nav }} chosen={row === left.current} />)}
           </div>
         </section>}
         {rows}
@@ -111,8 +113,9 @@ function Picker({ mode, task, score, reset, next }) {
       </div>
       <footer>
         <div><small>当前将选择</small><div className="path">{target && display(target.path)}</div></div>
-        <Button variant="primary" data-confirm="" disabled={!level || nav.loading} onClick={nav.confirm}>
-          <span>{nav.selected || left ? '选择「' + target.name + '」' : '选择此目录'}</span>
+        <Button variant="primary" data-confirm="" disabled={!level || nav.loading}
+          onClick={() => checked ? nav.load(checked.path, { confirm: true }) : nav.confirm()}>
+          <span>{checked || left ? '选择「' + target.name + '」' : '选择此目录'}</span>
         </Button>
       </footer>
     </div>

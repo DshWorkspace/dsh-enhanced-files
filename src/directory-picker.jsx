@@ -1,52 +1,23 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import {
-  Button, IconChevronRightOutlineRegular, IconFolderCloseRegular, IconFolderOpenRegular,
-  IconPlusOutlineRegular, Modal, observeComposition,
+  Button, IconFolderOpenRegular, IconPlusOutlineRegular, Modal, PathLabel, observeComposition,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import css from '@deepseek-ai/dsh-client-ui-directory-picker-browse/src/client/DirectoryBrowser.module.css'
 import { historyMouse } from './history-controls.js'
 import { HiddenToggle } from './hidden-files.jsx'
 import { usePickerNavigation } from './picker-navigation.js'
+import { PickerColumn } from './picker-column.jsx'
 import { PickerToolbar } from './picker-toolbar.jsx'
 import './directory-picker.css'
 
 const modal = 'enhancedFiles.directoryPicker'
 
-/** 焦点留在单栏列表上。返回上级时只定位刚离开的行，确认目标仍是上级自身。 */
-function Folders({ nav, t }) {
-  const id = useId()
-  const { list, rows, active, selected, select, load, mode, filter } = nav
-  return <div className={css.column} ref={list} data-picker-list="" data-modal-autofocus=""
-    tabIndex={0} role="listbox" aria-label={t('subfolders')} inert={mode === 'create'}
-    aria-activedescendant={active < 0 ? undefined : id + active}
-    onClick={event => { if (event.target === list.current) select() }}>
-    {!rows.length && !nav.loading && nav.level && <div className={css.status}>
-      {t(filter ? 'view.empty' : 'addressEmpty')}
-    </div>}
-    {rows.map((row, index) => {
-      const chosen = row === selected
-      const Folder = chosen ? IconFolderOpenRegular : IconFolderCloseRegular
-      const enter = () => load(row.path)
-      return <div key={row.path} id={id + index} role="option" data-picker-row={row.path} aria-selected={chosen}
-        data-active={active === index || undefined}
-        className={chosen ? css.row + ' ' + css.rowSelected : css.row} onClick={() => select(row.path)} onDoubleClick={enter}>
-        <Folder size={16} className={chosen ? css.rowIconSelected : css.rowIcon} />
-        <span className={css.rowName} title={row.name}>{row.name}</span>
-        <button type="button" tabIndex={-1} className={css.crumb} data-picker-enter="" aria-label={t('enter')}
-          title={t('enter')} onClick={event => { event.stopPropagation(); void enter() }}>
-          <IconChevronRightOutlineRegular size={16} />
-        </button>
-      </div>
-    })}
-  </div>
-}
-
 /** 仅在 DSH 的目录选择流程打开时挂载。工作区保存、创建会话及相关错误仍由入口处理。 */
 export function DirectoryPicker({ ctx, access, visibility, t, browser, busy, onPicked, onCancel, useRemoteAccess }) {
   const canCreate = useRemoteAccess('directoryPicker/createDirectory')
   const nav = usePickerNavigation(ctx.uiWorkspace, visibility, onPicked, busy)
-  const { level, mode, selected, list, history, loading } = nav
+  const { level, mode, parent, list, history, loading } = nav
   const [name, setName] = useState('')
   const address = useRef(null)
   const filter = useRef(null)
@@ -98,16 +69,10 @@ export function DirectoryPicker({ ctx, access, visibility, t, browser, busy, onP
       if (key === 'Escape') {
         nav.setFilter('')
         list.current.focus()
-      } else if (key === 'ArrowDown') nav.select(nav.rows[0]?.path)
+      } else if (key === 'ArrowDown') nav.point('current', nav.rows[0]?.path)
       else return
-    } else if (target !== list.current) return
-    else if (key === 'ArrowDown' || key === 'ArrowUp') {
-      const last = nav.rows.length - 1
-      const index = key === 'ArrowDown' ? Math.min(nav.active + 1, last) : nav.active < 0 ? last : Math.max(nav.active - 1, 0)
-      nav.select(nav.rows[index]?.path)
-    } else if (key === 'Enter' && nav.active >= 0) {
-      if (!event.repeat) void nav.load(nav.rows[nav.active].path)
-    } else if (key.length === 1 && key !== '/' && event.code !== 'Slash') {
+    } else if (!target.matches('[data-picker-list]')) return
+    else if (key.length === 1 && key !== '/' && event.code !== 'Slash') {
       filter.current.focus()
       nav.setFilter(nav.filter + key)
     } else return
@@ -116,7 +81,8 @@ export function DirectoryPicker({ ctx, access, visibility, t, browser, busy, onP
   }
 
   const label = creating ? browser('browser.create') : editing ? t('pickerPath')
-    : selected ? t('pickerSelect', { name: selected.name }) : t('pickerHere')
+    : level && level.crumbs.length > 1 && level.path !== level.home
+      ? t('pickerSelect', { name: level.crumbs.at(-1).name }) : t('pickerHere')
   // Esc 可能落在 Modal 卡片上。交给宿主统一处理，逐层退出编辑或新建，最后才关闭选择器。
   const cancel = () => {
     if (busy || (creating && loading)) return
@@ -141,18 +107,35 @@ export function DirectoryPicker({ ctx, access, visibility, t, browser, busy, onP
       }}
       {...(mode === 'browse' && historyMouse(history, nav.change))}>
       <PickerToolbar {...{ nav, access, ctx, t, browser, visibility, address, edit, filter }} />
-      <div className={css.content}>
-        {creating && <label data-picker-new="">
-          <span className={css.createIn}>{browser('browser.createIn', { name: level.path })}</span>
-          <input autoFocus data-picker-name="" className={css.createInput} aria-label={browser('browser.folderName')}
-            autoComplete="off" value={name} readOnly={loading} placeholder={browser('browser.untitledFolder')}
-            onChange={event => { nav.reset(); setName(event.target.value) }} />
-        </label>}
-        <Folders nav={nav} t={t} />
+      <div className={css.content} data-picker-content="">
+        <div className={css.millerRow} data-picker-columns="">
+          {parent && <>
+            <PickerColumn side="parent" {...{ nav, t, browser }} />
+            <span className={css.divider} />
+          </>}
+          <PickerColumn side="current" {...{ nav, t, browser }}>
+            {creating && <label data-picker-new="">
+              <span className={css.createIn} title={level.path}>{browser('browser.createIn', { name: level.path })}</span>
+              <input autoFocus data-picker-name="" className={css.createInput} aria-label={browser('browser.folderName')}
+                autoComplete="off" value={name} readOnly={loading} placeholder={browser('browser.untitledFolder')}
+                onChange={event => { nav.reset(); setName(event.target.value) }} />
+            </label>}
+          </PickerColumn>
+          {!parent && <>
+            <span className={css.divider} />
+            <div data-picker-placeholder="">
+              <IconFolderOpenRegular size={26} />
+              {t('pickerHint')}
+            </div>
+          </>}
+        </div>
         {loading && <span role="status" className={css.status + ' ' + css.loadingFloat}>{browser('browser.loading')}</span>}
-        {level?.truncated && <span className={css.status} role="status">{browser('browser.truncated')}</span>}
         {nav.error && <span className={css.error} role="alert">{nav.error}</span>}
       </div>
+      {level && mode === 'browse' && <div data-picker-target={level.path}>
+        <span>{t('pickerTarget')}</span>
+        <PathLabel path={level.path} />
+      </div>}
       <footer className={css.footerBar}>
         {!creating && <>
           {canCreate && <Button variant="outline" data-picker-create="" aria-label={browser('browser.newFolder')}

@@ -15,6 +15,7 @@ export const dictionaries = {
   zh: {
     directoryPicker: '增强目录选择器', pickerAddress: '输入目录路径', pickerProjects: '已有项目',
     pickerHere: '选择此目录', pickerSelect: '选择「{name}」', pickerPath: '选择此路径',
+    pickerParent: '选择', pickerTarget: '当前将选择', pickerCount: '{count} 个目录', pickerHint: '单击左侧目录查看内容',
     ...viewLabels.zh, ...multiselectLabels.zh,
     temporaryPreview: '临时预览标签页', temporaryHint: '临时预览，双击保留', keepPreview: '保留预览标签',
     ...historyLabels.zh, ...tabLabels.zh, ...addressLabels.zh, ...quickLabels.zh, ...menuLabels.zh,
@@ -34,6 +35,7 @@ export const dictionaries = {
   en: {
     directoryPicker: 'Enhanced directory picker', pickerAddress: 'Enter a folder path', pickerProjects: 'Projects',
     pickerHere: 'Select this folder', pickerSelect: 'Select “{name}”', pickerPath: 'Select this path',
+    pickerParent: 'Select', pickerTarget: 'Selecting', pickerCount: 'Folders: {count}', pickerHint: 'Click a folder on the left to see its contents',
     ...viewLabels.en, ...multiselectLabels.en,
     temporaryPreview: 'Temporary preview tabs', temporaryHint: 'Temporary preview, double-click to keep', keepPreview: 'Keep preview tab',
     ...historyLabels.en, ...tabLabels.en, ...addressLabels.en, ...quickLabels.en, ...menuLabels.en,
