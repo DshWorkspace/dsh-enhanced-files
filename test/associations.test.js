@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { associationCache } from '../src/associations.js'
 
+const day = 24 * 60 * 60 * 1000
+
 test('Windows 同扩展名共享查询，使用者关闭不取消另一处，过期只刷新一次', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: 1 })
   const requests = []
@@ -18,14 +20,19 @@ test('Windows 同扩展名共享查询，使用者关闭不取消另一处，过
   assert.deepEqual(await cache.read('/p/2.ZIP'), await b)
   assert.equal(requests.length, 1)
   assert.equal(cache.peek('/p/x.7z'), undefined)
-  t.mock.timers.tick(300001)
-  const c = cache.read('/p/new.zip')
-  const d = cache.read('/p/next.ZIP')
-  assert.deepEqual(cache.peek('/p/file.zip'), await b)
+  t.mock.timers.tick(day - 1)
+  assert.equal(await cache.read('/p/a.zip'), await b)
+  assert.equal(requests.length, 1)
+  t.mock.timers.tick(1)
+  assert.equal(requests.length, 1)
+  // 刷新未完成也能立即使用上次的列表。手动刷新加入同一个请求并等待实际结果。
+  assert.equal(await cache.read('/p/new.zip'), await b)
+  assert.equal(await cache.read('/p/next.ZIP'), await b)
+  const manual = cache.refresh('/p/test.zip')
   assert.equal(requests.length, 2)
   requests[1].resolve([{ id: 'new' }])
-  assert.deepEqual(await c, [{ id: 'new' }])
-  assert.deepEqual(await d, await c)
+  assert.deepEqual(await manual, [{ id: 'new' }])
+  assert.equal(await cache.read('/p/file.ZIP'), await manual)
 })
 
 test('失败后重试，空结果可复用，无后缀和其他平台按路径隔离，最多保留 64 项', async () => {
@@ -59,4 +66,47 @@ test('连接重置后中断请求，迟到结果不能覆盖新主机的记录',
   pending.resolve([{ id: 'old' }])
   assert.equal(await old, null)
   assert.deepEqual(cache.peek('test.7z'), current)
+})
+
+test('自动刷新失败后沿用旧值一天，手动刷新可随时重试并更新空列表', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1 })
+  let count = 0
+  const cache = associationCache(async () => {
+    count++
+    if (count === 1) return []
+    if (count === 2) throw new Error('desktop disconnected')
+    if (count === 3) return null
+    return [{ id: 'registered' }]
+  }, true)
+  assert.deepEqual(await cache.read('test.7z'), [])
+  t.mock.timers.tick(day)
+  assert.deepEqual(await cache.read('test.7z'), [])
+  t.mock.timers.tick(day - 1)
+  assert.deepEqual(await cache.read('new.7Z'), [])
+  assert.equal(count, 2)
+  assert.equal(await cache.refresh('test.7z'), null)
+  assert.deepEqual(cache.peek('new.7Z'), [])
+  assert.deepEqual(await cache.refresh('test.7z'), [{ id: 'registered' }])
+  t.mock.timers.tick(1)
+  assert.deepEqual(await cache.read('new.7Z'), [{ id: 'registered' }])
+  assert.equal(count, 4)
+})
+
+test('浏览器写入失败后，后台重查失败仍保留本页较新的列表', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1 })
+  const old = { apps: [{ id: 'old' }], until: day }
+  const storage = {
+    answers: new Map([['ext:.zip', old]]),
+    key: key => key,
+    synchronize: (_, run) => run(old),
+    async save() { throw new Error('quota exceeded') },
+  }
+  let count = 0
+  const cache = associationCache(async () => ++count === 1 ? [{ id: 'new' }] : null, true, storage)
+  const current = await cache.refresh('first.zip')
+  assert.deepEqual(current, [{ id: 'new' }])
+  t.mock.timers.tick(day)
+  assert.equal(await cache.read('second.zip'), current)
+  assert.equal(count, 2)
+  assert.equal(cache.peek('first.zip'), current)
 })

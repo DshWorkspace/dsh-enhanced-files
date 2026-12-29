@@ -196,9 +196,13 @@ try {
   })
   const origin = new URL(url).origin
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
-  // 让无桌面的测试机也能验证原生目录菜单，所有启动请求都在浏览器内截获。
+  // 无桌面的测试机也要跑文件关联缓存和目录菜单，所有启动请求都在浏览器内截获。
   await page.route('**/open-in-app/apps', route => route.fulfill({ json: { apps: ['explorer', 'vscode'] } }))
   await page.route('**/open-in-app/open', route => route.fulfill({ json: { ok: true } }))
+  await page.route('**/api/present.host', route => route.fulfill({ json: { name: 'fixture', available: true, fileManager: 'explorer' } }))
+  await page.route('**/api/desktopFiles/canOpen', route => route.fulfill({ json: {
+    type: 'server-response', rpcId: route.request().postDataJSON().rpcId, result: { ok: true, value: true },
+  } }))
   await page.goto(url)
   const welcome = page.getByRole('button', { name: 'Continue', exact: true })
   await welcome.click()

@@ -380,18 +380,20 @@ export async function checkPreview(page) {
 
 export async function checkApplications(page) {
   const link = page.getByText('Portable archive', { exact: true }).first()
-  const calls = []
+  let calls = 0
   const route = '**/api/desktopFiles/applications'
-  const held = Promise.withResolvers()
+  const archive = request => request.url().endsWith('/api/desktopFiles/applications')
+    && request.postDataJSON().payload.args.request.path.endsWith('/test.zip')
+  let held = Promise.withResolvers()
   const query = async request => {
-    const { rpcId, payload } = request.request().postDataJSON()
-    const path = payload.args.request.path
-    if (!path.endsWith('/test.zip')) return request.fallback()
-    calls.push(path)
+    if (!archive(request.request())) return request.fallback()
+    const { rpcId } = request.request().postDataJSON()
+    calls++
     // 直到原生菜单和预览按钮都能操作后才返回，避免用机器速度决定是否通过。
-    await held.promise
+    const name = await held.promise
+    if (!name) return request.abort()
     return request.fulfill({ json: { type: 'server-response', rpcId, result: { ok: true, value: [
-      { id: 'fixture.application', name: 'Archive Viewer', default: true, icon: null },
+      { id: 'fixture.application', name, default: true, icon: null },
     ] } } })
   }
   await page.route(route, query)
@@ -400,26 +402,88 @@ export async function checkApplications(page) {
   const fallback = menu.getByText('Open in default application', { exact: true })
   await fallback.waitFor()
   assert.equal(await menu.getByText('Install as plugin', { exact: true }).count(), 0)
-  if (!await fallback.isEnabled()) {
-    assert.equal(calls.length, 0)
-    await page.keyboard.press('Escape')
-    await page.unroute(route, query)
-    console.log('无桌面能力，默认打开不可用。')
-    return
-  }
+  assert.equal(await fallback.isEnabled(), true)
   await page.keyboard.press('Escape')
   await link.click()
   await page.locator('[data-textpreview-path]:visible').filter({ hasText: 'test.zip' }).waitFor()
   const more = page.locator('[data-open-path-more]:visible').first()
   await more.click()
   await menu.getByText('Show file location', { exact: true }).waitFor()
-  held.resolve()
+  held.resolve('Archive Viewer')
   await menu.getByText(/Archive Viewer/).first().waitFor()
   await page.keyboard.press('Escape')
   await link.click({ button: 'right' })
   await menu.getByText(/Archive Viewer/).first().waitFor()
   await page.keyboard.press('Escape')
-  assert.equal(calls.length, 1)
+  assert.equal(calls, 1)
+
+  // 重新载入后暂不返回新结果。此时能显示上次的应用才说明缓存跨页面生效。
+  held = Promise.withResolvers()
+  async function reopen() {
+    await page.reload()
+    await page.getByRole('tree').locator('[data-row-key^="session:"]').first().click()
+    await link.click()
+  }
+  await reopen()
+  await more.click()
+  await menu.getByText(/Archive Viewer/).first().waitFor()
+  await page.keyboard.press('Escape')
+  await link.click({ button: 'right' })
+  await menu.getByText(/Archive Viewer/).first().waitFor()
+  assert.equal(calls, 1)
+  await Promise.all([
+    page.waitForRequest(archive),
+    menu.getByText('Refresh file associations', { exact: true }).click(),
+  ])
+  held.resolve('Zip Browser')
+  await page.locator('[data-open-path-open][aria-label="Open in Zip Browser"]:visible').first().waitFor()
+  assert.equal(calls, 2)
+
+  // 只推进本次页面的日期，不触发 DSH 的定时器。过期查询期间及失败后仍能选原来的应用。
+  held = Promise.withResolvers()
+  const originalNow = await page.evaluateHandle(() => {
+    const now = Date.now
+    Date.now = () => now() + 24 * 60 * 60 * 1000
+    return now
+  })
+  await Promise.all([page.waitForRequest(archive), more.click()])
+  await menu.getByText(/Zip Browser/).first().waitFor()
+  const failed = page.waitForEvent('requestfailed', archive)
+  held.resolve(null)
+  await failed
+  await page.keyboard.press('Escape')
+  await more.click()
+  await menu.getByText(/Zip Browser/).first().waitFor()
+  await page.keyboard.press('Escape')
+  assert.equal(calls, 3)
+  // 下一次到期由右键触发。旧菜单保持可用，收到新列表后无需重新打开菜单。
+  held = Promise.withResolvers()
+  await originalNow.evaluate(now => { Date.now = () => now() + 2 * 24 * 60 * 60 * 1000 })
+  await Promise.all([page.waitForRequest(archive), link.click({ button: 'right' })])
+  await menu.getByText(/Zip Browser/).first().waitFor()
+  held.resolve('Archive Manager')
+  await menu.getByText(/Archive Manager/).first().waitFor()
+  await page.keyboard.press('Escape')
+  assert.equal(calls, 4)
+  await originalNow.evaluate(now => { Date.now = now })
+  await originalNow.dispose()
+
+  // 同站点换 Host 后应单独查询，返回原 Host 仍能复用原来的列表。
+  const host = '**/api/present.host'
+  const other = request => request.fulfill({ json: { name: 'other', available: true, fileManager: 'explorer' } })
+  await page.route(host, other)
+  held = Promise.withResolvers()
+  await Promise.all([page.waitForRequest(archive), reopen()])
+  await more.click()
+  assert.equal(await menu.getByText(/Archive Manager/).count(), 0)
+  held.resolve('Other Viewer')
+  await menu.getByText(/Other Viewer/).first().waitFor()
+  await page.unroute(host, other)
+  await reopen()
+  await more.click()
+  await menu.getByText(/Archive Manager/).first().waitFor()
+  await page.keyboard.press('Escape')
+  assert.equal(calls, 5)
   await page.unroute(route, query)
-  console.log('通过右键、预览及打开方式下拉共享一次系统查询。')
+  console.log('通过打开方式共享查询、跨页面缓存、主机隔离、手动刷新和过期刷新成功与失败检查。')
 }
