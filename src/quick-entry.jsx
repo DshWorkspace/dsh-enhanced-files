@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { Button, IconFolderOpenOutlineRegular, MenuItemButton, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { localDirectory } from './quick-records.js'
 import { name } from './preferences.js'
 import { QuickPanel } from './quick-panel.jsx'
 
@@ -8,10 +9,12 @@ export function installQuickEntry(ctx, access, t) {
   const id = 'enhancedFiles.quickAccess'
   const label = () => t('quickAccess')
   const enabled = () => access.getSnapshot().enabled
+  const available = () => enabled() && !!localDirectory(ctx.sessions.list.getSnapshot(), ctx.sidebarRight.mounted.getSnapshot())
   const register = (slot, component) => ctx.slots.inject(slot, () =>
     ctx.slots.register({ name: slot, id, locale: name }, component))
-  register('conversation.session.header.utilities', function Launcher() {
-    if (!useSyncExternalStore(access.subscribe, enabled)) return null
+  register('conversation.session.header.utilities', function Launcher({ useProjection }) {
+    const remote = useProjection('workingDirectoryHost')
+    if (!useSyncExternalStore(access.subscribe, enabled) || remote?.id) return null
     return <Tooltip label={label()} side="bottom" delayMs={500}>
       <Button size="sm" aria-label={label()} data-quick-launch="" onClick={access.show}>
         <IconFolderOpenOutlineRegular size={18} />
@@ -25,11 +28,11 @@ export function installQuickEntry(ctx, access, t) {
   register('shell.overlay', () => <QuickPanel access={access} ctx={ctx} t={t} />)
   ctx.inject(['shortcuts'], scope => scope.effect(() => scope.shortcuts.register({
     id, label, aliases: ['快速访问', 'quick access'], defaults: {}, regions: ['page', 'editable'], modals: [],
-    resolve: () => enabled() && ctx.sidebarRight.mounted.getSnapshot() ? { status: 'handled', run: access.show } : { status: 'pass' },
+    resolve: () => available() ? { status: 'handled', run: access.show } : { status: 'pass' },
   })))
   ctx.inject(['searchEverywhere'], scope => scope.effect(() => scope.searchEverywhere.register({
     id,
-    actions: () => enabled() && ctx.sidebarRight.mounted.getSnapshot()
+    actions: () => available()
       ? [{ id, label: label(), terms: ['quick access', '快速访问'], run: access.show }] : [],
   })))
 }

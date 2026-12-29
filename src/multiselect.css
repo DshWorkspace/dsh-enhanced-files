@@ -1,0 +1,5 @@
+/* 多选标记与原生的单个定位项可同时出现。 */
+[data-files-entry] > div:has(> [data-file-selectable][aria-pressed="true"]) {
+  background: var(--dsw-alias-interactive-bg-active);
+  box-shadow: inset 2px 0 var(--dsw-alias-state-business-primary);
+}

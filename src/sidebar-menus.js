@@ -1,4 +1,5 @@
-import { formatFileMention } from '@deepseek-ai/dsh-file-reference/grammar'
+import { referenceAction } from './tree-references.js'
+import { viewMenu } from './directory-listing.jsx'
 import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
 import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
@@ -36,30 +37,13 @@ function copyMenu(ctx, sessionId, path, t, inherited = []) {
  */
 function installDirectoryReference(ctx, access, origins) {
   ctx.inject(['conversation'], scope => {
-    const t = scope.locale.bind('reference')
     scope.effect(() => scope.contextMenus.register({
       id: name + '.folder', target: 'directory', order: 300,
       observe: () => [access],
       resolve(value) {
         if (!access.getSnapshot().enabled || !origins.has(value)) return []
         const { sessionId, path } = value
-        const binding = scope.sessions.binding(sessionId)
-        if (!binding) return []
-        const input = scope.conversation.input.for(binding.ctx)
-        const mention = formatFileMention({ path: path.replace(/\/+$/, '') + '/', kind: 'file' }, false)
-        return [{
-          id: 'addToChat', icon: { key: 'reference.addToChat' }, label: t('menu.addToChat'),
-          disabled: !mention || !input.canInsertReferences(), separatorBefore: true,
-          failureLabel: t('menu.addToChatFailed'),
-          run() {
-            if (scope.sidebarRight.mounted.getSnapshot() !== sessionId || scope.sessions.binding(sessionId) !== binding) return
-            if (!input.canInsertReferences() || !input.addReferences([{
-              source: 'reference', ref: mention, label: workspaceTitleOf(path) + '/',
-              appearance: 'folder', clipboardText: mention,
-            }])) throw new Error('Directory reference insertion unavailable')
-            input.focus()
-          },
-        }]
+        return [referenceAction(scope, sessionId, [{ path, kind: 'directory' }])]
       },
     }))
   })
@@ -119,6 +103,7 @@ export function installSidebarMenus(ctx, access, origins) {
           actions.push(
             { id: 'reload', label: sidebar('reload'), run: commands.refresh },
             { id: 'collapse', label: t('collapseAll'), run: commands.collapse, disabled: !commands.collapse },
+            ...viewMenu(commands.view, t),
             { id: 'hidden', label: hidden ? t('hideHidden') : sidebar('search.showHidden'), run: () => visibility.set(!hidden) },
             { id: 'search', label: t('searchHere'), run: commands.search },
             open('duplicate', t('newTab')),

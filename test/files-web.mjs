@@ -168,7 +168,7 @@ export async function checkDirectories(page, workspace, external) {
   assert.equal((await page.request.post(endpoint, { data })).status(), 403)
   const searchOptions = { query: 'intro.txt', includeHidden: false, respectGitignore: true, excludedPaths: [] }
   assert.equal((await page.request.post(endpoint, { data: { ...data, search: searchOptions } })).status(), 403)
-  for (const body of [{ root: external, path: external }, { root: external, path: external, search: searchOptions },
+  for (const body of [{ identity: true }, { inspect: true, path: external }, { root: external, path: external }, { root: external, path: external, search: searchOptions },
     { path: join(external, 'linked.mp4'), fileLink: true }]) {
     const guest = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body) })

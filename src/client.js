@@ -8,7 +8,7 @@ import { installApplications } from './applications.jsx'
 import { installFolders } from './folders.jsx'
 import { installHtmlImages } from './html-images.jsx'
 
-const fields = Object.keys(defaults)
+const fields = Object.keys(defaults).filter(field => field !== 'temporaryPreview')
 
 export const inject = ['sessions', 'workspaces', 'slots', 'remote', 'locale']
 
@@ -76,7 +76,7 @@ export function apply(ctx, config) {
   ctx.effect(() => ctx.locale.register(name, dictionaries))
   const legacy = window.__DSH_BOOT__?.entries?.some(entry => entry.id === 'dsh-simplify-path')
   if (!legacy) installPathLabels(ctx, config)
-  installFolders(ctx)
+  installFolders(ctx, config)
   installApplications(ctx)
   installHtmlImages(ctx)
   ctx.inject(['configForms'], child => {

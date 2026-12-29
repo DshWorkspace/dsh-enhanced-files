@@ -23,10 +23,11 @@ export function collapseCommand(files, paneId, pane) {
 }
 
 /** 菜单只接收文件列表空白处的冒泡事件。行菜单已由 DSH 原生绑定阻止冒泡。 */
-export function FolderMenu({ rowMenu, files, children }) {
+export function FolderMenu({ rowMenu, files, children, view }) {
   const { paneId } = rowMenu
   const pane = files.useStore(state => state.byPane[paneId])
   const menu = pane?.tree && rowMenu.blank(pane.tree.root, {
+    view: pane.search ? undefined : view,
     refresh: () => files.refresh(paneId),
     search: () => files.focus(paneId),
     collapse: collapseCommand(files, paneId, pane),

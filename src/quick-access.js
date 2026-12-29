@@ -151,8 +151,16 @@ export function quickAccess(ctx) {
       update({ ...records, ready: true, enabled: true })
       syncTabs()
     }
+    // 同站点其他窗口修改的收藏和最近记录应立即可见。活动标签位置仍由各窗口自己的布局决定。
+    const storageChanged = event => {
+      if (!storageKey || (event.key !== storageKey && event.key !== null)) return
+      const { favorites, recent, recording } = readRecords(event.storageArea, storageKey)
+      update({ favorites, recent, recording })
+    }
+    window.addEventListener('storage', storageChanged)
     void connect()
     const stops = [
+      () => window.removeEventListener('storage', storageChanged),
       sidebar.mounted.subscribe(hide), sidebar.openTabs.subscribe(syncTabs),
       ctx.workspaces.list.subscribe(refresh), ctx.sessions.list.subscribe(refresh),
       ctx.on('connection/reset', () => { void connect() }),

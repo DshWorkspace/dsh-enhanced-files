@@ -9,6 +9,9 @@ import { adaptPreview, localSessionFile, useSessionLocation } from './preview-sl
 import { folderRowMenu, installPathMenus } from './path-menu.js'
 import { HiddenToggle, installHiddenFiles } from './hidden-files.jsx'
 import { folderView } from './folder-view.js'
+import { installTemporaryPreview } from './temporary-preview.jsx'
+import { installMultiSelect } from './multiselect.jsx'
+import { DirectoryListing, useDirectoryView } from './directory-listing.jsx'
 import { installHistoryControls, historyMouse } from './history-controls.js'
 import { installTabManagement } from './tab-management.js'
 import { historyFor, remember, visit } from './folder-history.js'
@@ -37,13 +40,20 @@ function DirectoryAction({ ctx, absolutePath }) {
 }
 
 // 只给目录页的树和搜索结果绑定手势。文件预览旁的工作区导航原样传递。
-function bindTree(entry) {
+function bindTree(entry, t) {
   const Native = entry.component
-  function Navigator({ directoryView, accessory, rowMenu, ...props }) {
+  function Navigator({ directoryView, folderEntry, accessory, rowMenu, ...props }) {
+    const view = useDirectoryView(folderEntry)
     if (!accessory) return <Native {...props} />
-    const render = (slot, input, options) => props.renderFactorySlot(slot, input, slot === 'sidebar.files.tree'
-      ? { ...options, slots: { ...options?.slots, accessory } } : options)
-    return <FolderMenu rowMenu={rowMenu} files={directoryView ?? props}>
+    const files = directoryView ?? props
+    const render = (slot, input, options) => slot !== 'sidebar.files.tree'
+      ? props.renderFactorySlot(slot, input, options)
+      : <DirectoryListing {...{ input, view, rowMenu, accessory, t, files }} nativeT={props.t}>
+        {(next, action) => props.renderFactorySlot(slot, next, {
+          ...options, slots: { ...options?.slots, accessory: action },
+        })}
+      </DirectoryListing>
+    return <FolderMenu rowMenu={rowMenu} files={files} view={view}>
       <Native {...props} {...directoryView} useContextMenu={() => rowMenu} renderFactorySlot={render} />
     </FolderMenu>
   }
@@ -72,7 +82,7 @@ function FolderVisit({ files, info: { panel, tab }, root, access, sessionId, pro
   return null
 }
 
-function FolderPage({ ctx, initial, project, info, props, visibility, external, Body, t, access }) {
+function FolderPage({ ctx, initial, project, info, props, visibility, external, Body, t, access, selection, preview }) {
   const { tab } = info
   const [history, change] = useState(() => {
     const saved = access.tab(props.sessionId, tab.id)
@@ -91,8 +101,10 @@ function FolderPage({ ctx, initial, project, info, props, visibility, external, 
   const menu = props.useContextMenu()
   const openBackground = useCallback((path, kind, params) =>
     openTarget(ctx, sessionId, { path, kind }, 'background', info.panel.id, params), [ctx, sessionId, info.panel.id])
-  const rowMenu = useMemo(() => folderRowMenu(menu.getTriggerProps, enter, openBackground, info.panel.id, visibility, sessionId),
-    [menu, enter, openBackground, info.panel.id, visibility, sessionId])
+  const rowMenu = useMemo(() => ({
+    ...folderRowMenu(menu.getTriggerProps, enter, openBackground, info.panel.id, visibility, sessionId, preview),
+    sessionId, selection,
+  }), [menu, enter, openBackground, info.panel.id, visibility, sessionId, preview, selection])
   const accessory = useMemo(() => folderAccessory(enter, view?.links, t,
     path => rowMenu.getTriggerProps({ kind: 'directory', value: { sessionId, path } })),
     [enter, view, t, rowMenu, sessionId])
@@ -102,7 +114,7 @@ function FolderPage({ ctx, initial, project, info, props, visibility, external, 
   } }
   const files = ctx.locale.bind('sidebarFiles')
   const renderFactorySlot = (slot, input, options) => props.renderFactorySlot(slot,
-    slot === navigator ? { ...input, directoryView: view, accessory, rowMenu } : input, options)
+    slot === navigator ? { ...input, folderEntry: entry, directoryView: view, accessory, rowMenu } : input, options)
   // 原生工作区的选择器和独立浏览的订阅使用不同的 React hooks，随浏览根一起换实例。
   return <PathNavigation key={root} path={root} enter={enter} t={t} home={ctx.remote.$host?.home}
     mouse={historyMouse(history, change)} {...{ menu, tab, sessionId, project, access, openBackground }} showHidden={visibility}>
@@ -130,7 +142,7 @@ function WorkspaceRoot({ tab }) {
 }
 
 /** 保留 DSH 的资源地址和会话。只有 Host 确认的目录才交给文件页，预览路径另开文件页跳转。 */
-export function installFolders(ctx) {
+export function installFolders(ctx, config) {
   ctx.inject(['remote', 'sessions', 'workspaces', 'uiWorkspace', 'locale', 'slots', 'contextMenus', 'sidebarRight', 'sidebarRightTabs', 'remote.workspaceFiles', 'typert'], scope => {
     const access = quickAccess(scope)
     installPathMenus(scope, access)
@@ -138,8 +150,10 @@ export function installFolders(ctx) {
     const t = scope.locale.bind(name)
     installQuickEntry(scope, access, t)
     installHistoryControls(scope, t)
-    const Pin = installTabManagement(scope, access, t)
-    scope.slots.inject(actions, () => bindTree(scope.slots.hostFace().factoryOf(navigator)))
+    const preview = installTemporaryPreview(scope, config, access, t)
+    const selection = installMultiSelect(scope, access, t)
+    const Pin = installTabManagement(scope, access, t, preview)
+    scope.slots.inject(actions, () => bindTree(scope.slots.hostFace().factoryOf(navigator), t))
     const previewId = '@deepseek-ai/dsh-client-ui-sidebar-documentpreview'
     const ready = () => access.getSnapshot().ready
     for (const id of [filesId, previewId]) {
@@ -151,7 +165,9 @@ export function installFolders(ctx) {
           const title = useSyncExternalStore(access.subscribe, read)
           const tab = file ? { ...info.tab, title: title || workspaceTitleOf(file.path) } : info.tab
           return <><Pin sessionId={props.sessionId} tabId={tab.id} />
-            <Native {...props} useTabInfo={() => ({ ...info, tab })} /></>
+            <preview.Title sessionId={props.sessionId} tabId={tab.id} paneId={info.panel.id}>
+              <Native {...props} useTabInfo={() => ({ ...info, tab })} />
+            </preview.Title></>
         })
     }
     adaptPreview(scope, 'sidebar.right.pane.tab', filesId, Native =>
@@ -166,7 +182,7 @@ export function installFolders(ctx) {
         if (!loaded) return null
         return <FolderPage key={JSON.stringify([info.tab.id, info.tab.navigation.revision, project])}
           ctx={scope} props={props} info={info} initial={directory ?? project} project={project} external={!!directory}
-          access={access} visibility={visibility} t={t} Body={Native} />
+          {...{ access, selection, preview, visibility }} t={t} Body={Native} />
       })
     adaptPreview(scope, 'sidebar.right.pane.tab', previewId, Native =>
       function DirectoryPreview(props) {
@@ -199,7 +215,7 @@ export function installFolders(ctx) {
         if (cwd && treeRootOf(cwd) === treeRootOf(root)) return <WorkspaceRoot tab={tab} />
         return <FolderPage key={JSON.stringify([tab.id, tab.navigation.revision, root, cwd])}
           ctx={scope} props={props} info={info} initial={root} project={cwd}
-          access={access} visibility={visibility} t={t} external Body={FilesBody} />
+          {...{ access, selection, preview, visibility }} t={t} external Body={FilesBody} />
       })
   })
 }

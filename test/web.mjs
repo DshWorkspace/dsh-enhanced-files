@@ -12,6 +12,9 @@ import { promisify } from 'node:util'
 import { chromium } from 'playwright-core'
 import pkg from '../package.json' with { type: 'json' }
 import { checkQuick, checkCrossSession, checkQuickSource } from './quick-web.mjs'
+import { checkMultiselect } from './multiselect-web.mjs'
+import { checkView } from './view-web.mjs'
+import { checkTemporaryPreview } from './preview-web.mjs'
 import { checkHistory } from './history-web.mjs'
 import { checkTabManagement } from './tab-web.mjs'
 import { checkMenus } from './menu-web.mjs'
@@ -255,6 +258,9 @@ try {
   await checkMenus(page, alpha, external)
   await checkHistory(page, alpha)
   await checkTabManagement(page, alpha)
+  await checkMultiselect(page, alpha)
+  await checkView(page, alpha)
+  await checkTemporaryPreview(page, alpha)
   // 回到项目后由宿主继续观察目录。没有点击刷新，新增和删除也应反映在树上。
   const watched = join(alpha, 'watch-fixture.txt')
   const observed = page.locator('[data-files-page]:visible').getByText('watch-fixture.txt', { exact: true })

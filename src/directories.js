@@ -1,5 +1,5 @@
-import { access, constants } from 'node:fs/promises'
-import { isAbsolute } from 'node:path'
+import { access, constants, lstat } from 'node:fs/promises'
+import { basename, isAbsolute, join } from 'node:path'
 import { ownerIdentity } from './owner-identity.js'
 import { endpoint } from './preferences.js'
 
@@ -27,7 +27,7 @@ export function directoryRoute(ctx) {
       if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') return new Response(null, { status: 415 })
       const body = await request.json().catch(() => null)
       if (body?.identity === true && body.hostId === undefined) return Response.json({ identity: ownerIdentity(ctx) }, { headers })
-      const { root, path, search, fileLink, hostId, inspect, completion } = body ?? {}
+      const { root, path, search, fileLink, hostId, inspect, completion, properties } = body ?? {}
       if (hostId !== undefined) return new Response(null, { status: 400 })
       if (completion !== undefined && (typeof completion?.prefix !== 'string' ||
           typeof completion.includeHidden !== 'boolean' || typeof completion.directoriesOnly !== 'boolean')) {
@@ -58,6 +58,21 @@ export function directoryRoute(ctx) {
         }
         const base = root === path ? target : await fs.resolve(root, { signal })
         if (!fs.contains(base, target)) return new Response(null, { status: 403 })
+        if (properties !== undefined) {
+          // 列表已有名称、类型和大小。Host 的 version 是不透明令牌，时间只在需要时
+          // 按已列出的直接子项补读。lstat 保留链接本身的时间，不跟随到根外。
+          if (!Array.isArray(properties) || properties.length > ctx.workspaceFiles.config.maxEntries ||
+              properties.some(name => typeof name !== 'string' || !name || name === '.' || name === '..' ||
+                basename(name) !== name || name.includes('\0'))) return new Response(null, { status: 400 })
+          const parent = fs.processPath(target)
+          const entries = []
+          for (const name of properties) {
+            signal.throwIfAborted()
+            const stat = await lstat(join(parent, name)).catch(() => undefined)
+            if (stat) entries.push({ name, modified: stat.mtimeMs, size: stat.isFile() ? stat.size : undefined })
+          }
+          return Response.json({ entries }, { headers })
+        }
         if (search !== undefined) {
           // 仅在本次所有者请求中指定搜索根。复用 Host 的取消、忽略规则和搜索预算，
           // 不注册工作区，也不改动通过会话 ID 解析工作区的 Remote 接口。
@@ -83,7 +98,8 @@ export function directoryRoute(ctx) {
           if (child.type === 'directory' && !fs.contains(base, child.target)) {
             return { name: child.name, type: 'other', directoryLink: true }
           }
-          return { name: child.name, type: child.type }
+          const size = !completion && child.type === 'file' && fs.contains(base, child.target) ? child.size : undefined
+          return { name: child.name, type: child.type, size }
         })
         return Response.json({ entries, truncated: level.length > limit }, { headers })
       } catch (error) {

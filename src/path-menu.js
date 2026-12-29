@@ -41,7 +41,7 @@ export function middleClick(open) {
 }
 
 /** 只装饰 FileNavigator 为列表行生成的目标，保留原生文件类型、面板与键盘菜单绑定。 */
-export function folderRowMenu(trigger, enter, openInBackground, paneId, visibility, sessionId) {
+export function folderRowMenu(trigger, enter, openInBackground, paneId, visibility, sessionId, preview) {
   return {
     paneId,
     blank(path, commands) {
@@ -53,7 +53,8 @@ export function folderRowMenu(trigger, enter, openInBackground, paneId, visibili
       const menu = trigger(target, ...args)
       const { kind, value } = target
       origins.set(value, { paneId, enter })
-      return { ...menu, ...middleClick(() => openInBackground(value.path, kind)) }
+      return { ...menu, ...middleClick(() => openInBackground(value.path, kind)),
+        ...kind === 'file' ? preview.row(sessionId, paneId, value.path) : {} }
     },
   }
 }

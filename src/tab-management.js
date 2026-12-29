@@ -24,7 +24,7 @@ function protectPins(sidebar, pinned) {
 }
 
 /** 固定按标签实例生效。切换会话、移动分栏及同路径的其他副本不会共享或清掉固定标记。 */
-export function installTabManagement(ctx, access, t) {
+export function installTabManagement(ctx, access, t, preview) {
   const sidebar = ctx.sidebarRight
   const pins = createSnapshotStore(new Set())
   const closed = new Map()
@@ -47,6 +47,7 @@ export function installTabManagement(ctx, access, t) {
         for (const id of closed.keys()) if (!list.byId[id]) closed.delete(id)
         for (const tab of previous) {
           if (live.has(tabKey(tab)) || tab.sessionId !== sidebar.mounted.getSnapshot()) continue
+          if (preview.replacing(tab.sessionId, tab.tabId)) continue
           const target = tabTarget(tab, list, positions)
           if (!target) continue
           const stack = closed.get(tab.sessionId) ?? []
@@ -85,6 +86,7 @@ export function installTabManagement(ctx, access, t) {
           id: 'pin', label: t(pin ? 'pinTab' : 'unpinTab'), separatorBefore: true,
           run() {
             if (!present()) return
+            if (pin) preview.keep(sessionId, id)
             const next = new Set(pins.getSnapshot())
             const key = tabKey({ sessionId, tabId: id })
             if (pin) next.add(key)

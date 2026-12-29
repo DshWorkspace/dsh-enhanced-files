@@ -1,3 +1,5 @@
+import { viewLabels } from './view-labels.js'
+import { multiselectLabels } from './multiselect-labels.js'
 import { historyLabels } from './history-labels.js'
 import { tabLabels } from './tab-labels.js'
 import { addressLabels } from './address-labels.js'
@@ -11,6 +13,8 @@ import row from '@deepseek-ai/dsh-client-ui-theme/src/client/FontSizeRow.module.
 
 export const dictionaries = {
   zh: {
+    ...viewLabels.zh, ...multiselectLabels.zh,
+    temporaryPreview: '临时预览标签页', temporaryHint: '临时预览，双击保留', keepPreview: '保留预览标签',
     ...historyLabels.zh, ...tabLabels.zh, ...addressLabels.zh, ...quickLabels.zh, ...menuLabels.zh,
     anchorMissing: '未找到文档中的锚点',
     back: '后退', forward: '前进', up: '上一级', project: '回到项目', enter: '进入此目录', drillDown: '深入',
@@ -28,9 +32,11 @@ export const dictionaries = {
     refreshAssociationsFailed: '无法刷新打开方式',
     installPlugin: '作为插件安装',
     installFailed: '无法打开插件安装，请检查连接和安装权限。',
-    saveFailed: '无法保存路径显示设置',
+    saveFailed: '无法保存文件增强设置',
   },
   en: {
+    ...viewLabels.en, ...multiselectLabels.en,
+    temporaryPreview: 'Temporary preview tabs', temporaryHint: 'Temporary preview, double-click to keep', keepPreview: 'Keep preview tab',
     ...historyLabels.en, ...tabLabels.en, ...addressLabels.en, ...quickLabels.en, ...menuLabels.en,
     anchorMissing: 'Anchor not found in this document',
     back: 'Back', forward: 'Forward', up: 'Up one level', project: 'Back to project', enter: 'Enter folder', drillDown: 'Drill down',
@@ -48,7 +54,7 @@ export const dictionaries = {
     refreshAssociationsFailed: 'Could not refresh file associations',
     installPlugin: 'Install as plugin',
     installFailed: 'Could not open the plugin installer. Check the connection and installation permissions.',
-    saveFailed: 'Could not save path display settings',
+    saveFailed: 'Could not save Enhanced Files settings',
   },
 }
 
@@ -69,11 +75,11 @@ export function Preferences({ t, usePreferences, setPreference, legacy }) {
     }
   }
 
-  if (legacy) return h('p', null, t('legacy'))
   const disabled = snapshot.status !== 'ready' || !snapshot.writable || saving
   return h('div', null,
+    legacy && h('p', null, t('legacy')),
     Object.entries(defaults).map(([field, initial]) => {
-      if (field !== 'simplifyPaths' && snapshot.value?.simplifyPaths === false) return null
+      if (field !== 'temporaryPreview' && (legacy || (field !== 'simplifyPaths' && snapshot.value?.simplifyPaths === false))) return null
       const label = t(field)
       return h('label', { key: field, className: row.row },
         h('span', { className: row.rowText }, h('span', { className: row.title }, label)),

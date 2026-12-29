@@ -30,6 +30,19 @@ const client = await build({
       }))
     },
   }, {
+    // 原生文件树固定按名称排序。只为本插件内嵌的锁定版本开放可选层级排序，
+    // 保留宿主自身的工厂、其他插件及未指定排序时的原生行为。
+    name: 'dsh-folder-order',
+    setup(builder) {
+      builder.onLoad({ filter: /dsh-client-ui-sidebar-files\/src\/client\/FileTree\.tsx$/ }, async ({ path }) => {
+        const source = await readFile(path, 'utf8')
+        const contents = source.replace('orderOf(level), [sortKey]',
+          'tree.input.order?.(level, byName) ?? orderOf(level), [sortKey, tree.input.order]')
+        if (source === contents) throw new Error('请核对 DSH FileTree 的目录排序接口')
+        return { contents, loader: 'tsx' }
+      })
+    },
+  }, {
     // 运行时使用宿主的 React 组件，构建时只引入 Markdown 路径和语法辅助函数。
     name: 'dsh-primitives',
     setup(builder) {
