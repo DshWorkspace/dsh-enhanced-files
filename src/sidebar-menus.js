@@ -120,7 +120,7 @@ export function installSidebarMenus(ctx, access, origins, fileTarget, remote) {
             },
           })
         }
-        // 系统打开会解析符号链接，收藏必须与行尾星标使用相同的列表路径。
+        // 系统打开会解析符号链接，收藏必须与行内星标使用相同的列表路径。
         actions.push(favorite(origin?.path ? { kind, path: origin.path } : target))
         if (inherited) actions.push(...inherited.copy, ...inherited.desktop, ...inherited.draft, ...inherited.device)
         return actions

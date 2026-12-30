@@ -141,10 +141,10 @@ function FolderRows({ input, files, view, rowMenu, accessory: Accessory, childre
     return { ...entry, meta: { ...entry.meta, ...data.get(entry.path), type } }
   }), [rows, data, t])
   const action = useMemo(() => view.details ? function Details({ entry }) {
-    return <>
+    return <span data-file-tools="">
       <DetailColumns entry={entry} />
-      <span data-file-tools=""><Accessory entry={entry} /></span>
-    </>
+      <Accessory entry={entry} />
+    </span>
   } : Accessory, [view.details, Accessory])
   const state = input.directories[input.root]
   const raw = view.sort === 'name' && !view.descending
