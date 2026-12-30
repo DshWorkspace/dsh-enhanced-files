@@ -44,7 +44,8 @@
 /* 每个原生 ul 独立计算名称列。行与 li 共用这一层的列，子树和加载提示跨整行。 */
 [data-files-body] ul:has(> [data-files-entry] > div [data-row-star]) {
   display: grid;
-  grid-template-columns: minmax(0, max-content) minmax(max-content, 1fr);
+  /* 名称与间距可以收窄，按钮和详情保留固有宽度。 */
+  grid-template-columns: minmax(0, max-content) minmax(0, var(--favorite-star-gap)) minmax(max-content, 1fr);
 
   & > li, & > [data-files-entry] > * {
     grid-column: 1 / -1;
@@ -67,11 +68,15 @@
     padding-inline-end: 0;
   }
 
-  /* 仅将原生按钮的命中区延伸到第二列，保留名称和工作区标记的原生提示。 */
+  & > [data-files-entry] > div > :nth-child(2) {
+    grid-column: 3;
+  }
+
+  /* 间距与行尾空白仍属于原生按钮。 */
   & > [data-files-entry] > div > button::before {
     content: "";
     position: absolute;
-    grid-column: 2;
+    grid-column: 2 / -1;
     inset: 0;
   }
 }

@@ -85,8 +85,9 @@ function FolderVisit({ files, info: { panel, tab }, root, access, sessionId, pro
   return null
 }
 
-function FolderPage({ ctx, initial, project, info, props, visibility, external, Body, t, access, selection, preview }) {
+function FolderPage({ ctx, initial, project, info, props, visibility, external, Body, t, access, selection, preview, starGap }) {
   const { tab } = info
+  const gap = useSyncExternalStore(starGap.subscribe, () => starGap.get())
   const [history, change] = useState(() => {
     const saved = access.tab(props.sessionId, tab.id)
     return historyFor(tab, initial, project, saved?.kind === 'directory' ? saved.path : undefined)
@@ -119,6 +120,7 @@ function FolderPage({ ctx, initial, project, info, props, visibility, external, 
   const files = view ?? props
   // 操作区和原生文件树共用当前层的视图选项与菜单目标，不复制一套菜单回调。
   return <PathNavigation activeMenu={ctx.contextMenus.active} key={root} path={root} enter={enter} t={t} home={ctx.remote.$host?.home}
+    style={{ '--favorite-star-gap': gap + 'px' }}
     mouse={historyMouse(history, change)} {...{ menu, tab, sessionId, project, access, openBackground, history, change }} showHidden={visibility}>
     {(edit, toggleHistory, expanded) => <FolderMenu rowMenu={rowMenu} files={files} entry={entry}>
       {(listing, blank, collapse) => <>
@@ -198,7 +200,7 @@ export function installFolders(ctx, config, remote) {
         if (!loaded) return null
         return <FolderPage key={JSON.stringify([info.tab.id, info.tab.navigation.revision, project])}
           ctx={scope} props={props} info={info} initial={directory ?? project} project={project} external={!!directory}
-          {...{ access, selection, preview, visibility }} t={t} Body={Native} />
+          {...{ access, selection, preview, visibility }} starGap={config.starGap} t={t} Body={Native} />
       })
     adaptPreview(scope, 'sidebar.right.pane.tab', previewId, Native =>
       function DirectoryPreview(props) {
@@ -248,7 +250,7 @@ export function installFolders(ctx, config, remote) {
         if (cwd && treeRootOf(cwd) === treeRootOf(root)) return <WorkspaceRoot tab={tab} />
         return <FolderPage key={JSON.stringify([tab.id, tab.navigation.revision, root, cwd])}
           ctx={scope} props={props} info={info} initial={root} project={cwd}
-          {...{ access, selection, preview, visibility }} t={t} external Body={FilesBody} />
+          {...{ access, selection, preview, visibility }} starGap={config.starGap} t={t} external Body={FilesBody} />
       })
   })
 }

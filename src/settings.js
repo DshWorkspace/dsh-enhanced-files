@@ -5,9 +5,9 @@ import { tabLabels } from './tab-labels.js'
 import { addressLabels } from './address-labels.js'
 import { quickLabels } from './quick-labels.js'
 import { menuLabels } from './menu-labels.js'
-import { SegmentedControl, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Input, SegmentedControl, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 import { createElement as h, useId, useState } from 'react'
-import { defaults, pathPreferences } from './preferences.js'
+import { defaults, defaultStarGap, pathPreferences } from './preferences.js'
 
 import row from '@deepseek-ai/dsh-client-ui-theme/src/client/FontSizeRow.module.css'
 
@@ -22,6 +22,7 @@ export const dictionaries = {
     temporaryPreview: '临时预览标签页', temporaryHint: '临时预览，双击保留', keepPreview: '保留预览标签',
     ...historyLabels.zh, ...tabLabels.zh, ...addressLabels.zh, ...quickLabels.zh, ...menuLabels.zh,
     favorites: '收藏夹', recent: '最近访问', history: '浏览历史',
+    starGap: '收藏星标间距',
     anchorMissing: '未找到文档中的锚点',
     back: '后退', forward: '前进', up: '上一级', project: '回到项目', enter: '进入此目录', drillDown: '深入',
     searchFailed: '搜索未完成，请缩小搜索范围后重试。',
@@ -47,6 +48,7 @@ export const dictionaries = {
     temporaryPreview: 'Temporary preview tabs', temporaryHint: 'Temporary preview, double-click to keep', keepPreview: 'Keep preview tab',
     ...historyLabels.en, ...tabLabels.en, ...addressLabels.en, ...quickLabels.en, ...menuLabels.en,
     favorites: 'Favorites', recent: 'Recent', history: 'Browsing history',
+    starGap: 'Favorite star spacing',
     anchorMissing: 'Anchor not found in this document',
     back: 'Back', forward: 'Forward', up: 'Up one level', project: 'Back to project', enter: 'Enter folder', drillDown: 'Drill down',
     searchFailed: 'Search failed. Try a smaller folder.',
@@ -85,6 +87,7 @@ export function Preferences({ t, usePreferences, setPreference, legacy, useFileM
   }
 
   const disabled = snapshot.status !== 'ready' || !snapshot.writable || saving
+  const gap = snapshot.value?.starGap ?? defaultStarGap
   return h('div', null,
     h('div', { className: row.row + ' ' + row.stacked },
       h('div', { className: row.rowText },
@@ -95,6 +98,23 @@ export function Preferences({ t, usePreferences, setPreference, legacy, useFileM
         id, label: t('fileMode'), value: mode, onChange: setFileMode,
         options: ['auto', 'local', 'remote'].map(value => ({ value, label: t(value) })),
       })),
+    h('label', { className: row.row },
+      h('span', { className: row.rowText }, h('span', { className: row.title }, t('starGap'))),
+      h('span', { className: row.control },
+        h(Input, {
+          key: gap, type: 'number', min: 0, step: 1, defaultValue: gap, disabled,
+          'aria-label': t('starGap'), style: { width: '6ch' },
+          // 提交完整数字，避免键入第二位前自动保存导致控件失焦。
+          onKeyDown: event => {
+            if (event.key === 'Enter') event.currentTarget.blur()
+          },
+          onBlur: ({ currentTarget: field }) => {
+            const value = field.valueAsNumber
+            field.value = String(gap)
+            if (Number.isSafeInteger(value) && value >= 0 && value !== gap) void change('starGap', value)
+          },
+        }),
+        h('span', { className: row.unit }, 'px'))),
     legacy && h('p', null, t('legacy')),
     Object.entries(defaults).map(([field, initial]) => {
       if (field in pathPreferences && (legacy || (field !== 'simplifyPaths' && snapshot.value?.simplifyPaths === false))) return null

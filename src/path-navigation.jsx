@@ -11,7 +11,7 @@ import './compact-path.css'
 
 /** 原生 PathLabel 负责显示和右键操作。编辑、历史与逐级跳转共用一个浮层和真实路径。 */
 export function PathNavigation({ path, file, enter, t, home, children, tab, sessionId, menu,
-  project, access, showHidden, openBackground, mouse, activeMenu, history, change }) {
+  project, access, showHidden, openBackground, mouse, activeMenu, history, change, style }) {
   const host = useRef(null)
   const popup = useRef(null)
   const pathLabel = useRef(null)
@@ -159,7 +159,7 @@ export function PathNavigation({ path, file, enter, t, home, children, tab, sess
     return { ...menu.getTriggerProps(folderStepTarget(sessionId, target, go)),
       ...middleClick(() => openBackground(target, 'directory')) }
   }
-  return <div ref={host} {...mouse} data-folder-host={file ? 'preview' : 'page'}>
+  return <div ref={host} {...mouse} style={style} data-folder-host={file ? 'preview' : 'page'}>
     {children(() => show('edit'), () => show(mode === 'history' ? null : 'history'), mode === 'history')}
     {current && <div popover="manual" ref={popup} data-folder-popup={mode ?? ''}>
       {mode === 'history' && <HistoryList {...{ history, change, access, t, go, dismiss, home }} />}

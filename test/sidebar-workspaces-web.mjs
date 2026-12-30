@@ -50,20 +50,53 @@ export async function checkSidebarMarks(page, alpha, nested) {
   const parentX = await starX(nested)
   const longest = await name('changes.txt').boundingBox()
   assert.equal(await starX(file), parentX, '同一父目录的文件与目录共用星标列')
-  assert.ok(Math.abs(parentX - longest.x - longest.width) <= 1, '星标按钮应紧跟同级最长名称')
+  assert.ok(Math.abs(parentX - longest.x - longest.width - 12) <= 1, '星标点击区默认离同级最长名称 12 px')
   const folderName = await name('nested').boundingBox()
   const starBox = await row(nested).locator('[data-row-star]').boundingBox()
   assert.ok(Math.abs(starBox.y + starBox.height / 2 - folderName.y - folderName.height / 2) <= 1,
     '星标和名称应在同一行')
 
-  // 星标以右的空白仍属于原目录按钮，支持多选和展开。
+  // 在另一窗口修改 Profile，保持本窗口的目录和展开状态，直接检查同一行的实际间距。
+  const settings = await page.context().newPage()
+  settings.setDefaultTimeout(14000)
+  const origin = new URL(page.url()).origin
+  await settings.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+  try {
+    const open = async () => {
+      await settings.goto(page.url())
+      await settings.getByRole('button', { name: 'Plugins', exact: true }).click()
+      await settings.locator('[data-plugin-package="dsh-enhanced-files"]').getByText('Enhanced Files', { exact: true }).click()
+    }
+    const input = settings.getByRole('spinbutton', { name: 'Favorite star spacing' })
+    const setGap = async gap => {
+      await input.fill(String(gap))
+      await input.press('Enter')
+      await page.waitForFunction(([path, x]) => {
+        const star = document.querySelector(`[data-files-path="${path}"] > div [data-row-star]`)
+        return star && Math.abs(star.getBoundingClientRect().x - x) <= 1
+      }, [nested, parentX - 12 + gap])
+    }
+    await open()
+    assert.equal(await input.inputValue(), '12')
+    await setGap(0)
+    await open()
+    assert.equal(await input.inputValue(), '0')
+    await setGap(24)
+    await setGap(12)
+  } finally {
+    await settings.close()
+  }
+
+  // 星标前后的空白仍属于原目录按钮，支持多选和展开。
   const folder = row(nested)
+  const saved = await folder.locator('[data-row-star]').getAttribute('aria-pressed')
   const bounds = await folder.boundingBox()
   const position = { x: bounds.width / 2, y: bounds.height / 2 }
   await folder.click({ position, modifiers: ['Control'] })
   await folder.locator('[aria-expanded=false][aria-pressed=true]').waitFor()
-  await folder.click({ position })
+  await folder.click({ position: { x: parentX - bounds.x - 4, y: position.y } })
   await linked.waitFor()
+  assert.equal(await folder.locator('[data-row-star]').getAttribute('aria-pressed'), saved, '点击间隙不能改变收藏')
   const child = join(nested, 'linked.txt')
   const long = join(nested, 'name with spaces.txt')
   assert.equal(await starX(nested), parentX, '子目录不能撑宽父目录的名称列')
@@ -109,7 +142,7 @@ export async function checkSidebarMarks(page, alpha, nested) {
   await linked.waitFor()
   await mark(nested).waitFor()
   const match = await name('linked.txt').boundingBox()
-  assert.ok(Math.abs(await starX(child) - match.x - match.width) <= 1, '搜索结果按匹配后可见的同级名称对齐')
+  assert.ok(Math.abs(await starX(child) - match.x - match.width - 12) <= 1, '搜索结果与可见同级名称保留相同间距')
   await capture('search')
   await page.locator(`[data-dockkit-tab="${source}"]:visible`).click()
   await added.click({ button: 'middle' })
