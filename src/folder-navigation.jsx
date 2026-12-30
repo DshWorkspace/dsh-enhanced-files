@@ -48,12 +48,12 @@ function AccessTools({ access, t }) {
   </div>
 }
 
-export function FolderTools({ history, change, enter, t, edit, menu, files, info, access, toggleHistory, expanded }) {
+export function FolderTools({ history, change, enter, t, edit, menu, collapse, tab, access, toggleHistory, expanded }) {
   const { project, entries, index } = history
   const { root } = entries[index]
   const parent = folderSteps(root).at(-2)?.path
   const up = parent ? () => enter(parent, root) : undefined
-  useFolderShortcuts(files, info, edit, up)
+  useFolderShortcuts(tab, edit, up, collapse)
   return <>
     <div data-folder-nav="">
       <Tool t={t} action="back" icon={IconChevronLeftOutlineRegular} disabled={!index}

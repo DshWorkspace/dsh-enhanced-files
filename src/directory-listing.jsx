@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { fileExtension, fileSizeText, IconCloseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { fileExtension, fileSizeText } from '@deepseek-ai/dsh-client-ui-primitives'
 import { FileTree } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/FileTree.tsx'
 import { childPath } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/store.ts'
 import { parentOf } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/workspace-tree.ts'
@@ -30,13 +30,12 @@ export function useDirectoryView(entry) {
 
 export function viewMenu(view, t) {
   if (!view) return []
-  const { update, filter, sort, details, descending } = view
+  const { update, sort, details, descending } = view
   const item = (key, patch, checked) => ({
     id: key, label: t('view.' + key), icon: checked ? checkIcon : undefined, run: () => update(patch),
   })
   const fields = ['name', 'type', 'modified', 'size']
   return [
-    item('filter', { filter: filter === null ? '' : null }, filter !== null),
     { id: 'sort', label: t('view.sort'), children: [
       ...fields.map(key => item(key, { sort: key }, key === sort)),
       { ...item('asc', { descending: false }, !descending), separatorBefore: true },
@@ -108,30 +107,8 @@ function DetailColumns({ entry }) {
   </span>
 }
 
-function LevelFilter({ view, t }) {
-  function close() { view.update({ filter: null }) }
-  return <div className={css.searchBar} data-directory-filter="">
-    <div className={css.searchField}>
-      <input autoFocus className={css.searchInput} value={view.filter} placeholder={t('view.filter')}
-        aria-label={t('view.filter')} autoComplete="off" spellCheck={false}
-        onChange={event => view.update({ filter: event.target.value })}
-        onKeyDown={event => {
-          if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
-            event.preventDefault()
-            event.stopPropagation()
-            event.currentTarget.closest('[data-files-body]').focus()
-            close()
-          }
-        }} />
-      <button type="button" className={css.tool} aria-label={t('view.clear')} onClick={close}>
-        <IconCloseOutlineRegular />
-      </button>
-    </div>
-  </div>
-}
-
-function FolderRows({ input, files, view, rowMenu, accessory: Accessory, children, t }) {
-  const tree = files.useStore(state => state.byPane[rowMenu.paneId].tree)
+function FolderRows({ input, view, rowMenu, accessory: Accessory, children, t }) {
+  const { tree } = view.pane
   const { count, rows } = useMemo(() => visibleEntries(input.root, input.entries, view.filter),
     [input.root, input.entries, view.filter])
   const data = useProperties(tree, rows, view.details || view.sort === 'modified', view.sort === 'size')
@@ -183,7 +160,6 @@ function FolderRows({ input, files, view, rowMenu, accessory: Accessory, childre
     },
   }
   return <div data-directory-listing="">
-    {view.filter !== null && <LevelFilter view={view} t={t} />}
     {filtered ? <p className={css.note} data-folder-filter-empty="">{t('view.empty')}</p>
       : <SelectableTree input={next} rowMenu={rowMenu}>{row => children(row, action, raw ? undefined : order)}</SelectableTree>}
     {state && !state.loading && !state.failure && <div data-directory-count="" className={css.searchStatus}>
@@ -195,7 +171,7 @@ function FolderRows({ input, files, view, rowMenu, accessory: Accessory, childre
   </div>
 }
 
-/** 搜索结果保持原生匹配、排序和统计，目录过滤不改变递归搜索范围。 */
+/** 递归搜索结果保持原生匹配、排序和统计，当前层查询沿用目录列表。 */
 export function DirectoryListing(props) {
   const { input, rowMenu, accessory, children, projects, t, nativeT } = props
   const folderLabel = useFolderLabel(projects, t)

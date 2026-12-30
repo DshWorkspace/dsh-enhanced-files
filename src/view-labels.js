@@ -1,6 +1,6 @@
 export const viewLabels = {
   zh: {
-    'view.filter': '过滤当前目录', 'view.clear': '关闭过滤', 'view.empty': '当前目录没有匹配项',
+    'view.filter': '过滤当前目录', 'view.levelOnly': '仅当前层', 'view.empty': '当前目录没有匹配项',
     'view.details': '详细信息', 'view.sort': '排序方式',
     'view.name': '名称', 'view.type': '类型', 'view.modified': '修改时间', 'view.size': '大小',
     'view.asc': '升序', 'view.desc': '降序', 'view.directory': '文件夹', 'view.file': '文件',
@@ -8,7 +8,7 @@ export const viewLabels = {
     'view.others': '其他 {count} 项', 'view.partial': '仅统计已列出项',
   },
   en: {
-    'view.filter': 'Filter this folder', 'view.clear': 'Close filter', 'view.empty': 'No matches in this folder',
+    'view.filter': 'Filter this folder', 'view.levelOnly': 'This level only', 'view.empty': 'No matches in this folder',
     'view.details': 'Details', 'view.sort': 'Sort by',
     'view.name': 'Name', 'view.type': 'Type', 'view.modified': 'Date modified', 'view.size': 'Size',
     'view.asc': 'Ascending', 'view.desc': 'Descending', 'view.directory': 'Folder', 'view.file': 'File',

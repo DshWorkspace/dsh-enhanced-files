@@ -1,6 +1,5 @@
 import { useLayoutEffect } from 'react'
 import { name } from './preferences.js'
-import { collapseCommand } from './folder-menu.jsx'
 import { panesOf } from './open-target.js'
 
 const historyTarget = name + '.history'
@@ -53,12 +52,11 @@ export function historyMouse(history, change) {
 }
 
 /** 以原生标签生命周期绑定现有按钮和折叠菜单的回调，不覆盖 DSH 的刷新命令。 */
-export function useFolderShortcuts(files, { panel, tab }, edit, up) {
-  const pane = files.useStore(state => state.byPane[panel.id])
+export function useFolderShortcuts(tab, edit, up, collapse) {
   useLayoutEffect(() => {
-    commands.set(tab.signal, { address: edit, up, collapse: collapseCommand(files, panel.id, pane) })
+    commands.set(tab.signal, { address: edit, up, collapse })
     return () => { commands.delete(tab.signal) }
-  }, [tab.signal, files, panel.id, pane, edit, up])
+  }, [tab.signal, edit, up, collapse])
 }
 
 function switchTab(sidebar, target, step) {

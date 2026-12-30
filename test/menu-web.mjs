@@ -10,8 +10,8 @@ export async function checkMenuMark(menu, label, checked) {
 
 /** 等视图操作加载后，检查空白区和「更多操作」都不重复工具栏按钮。 */
 export async function checkBlankMenu(menu) {
-  await menu.getByText('Filter this folder', { exact: true }).waitFor()
-  for (const label of ['Reload', 'Show hidden entries', 'Search in this folder', 'Add to favorites', 'Open in new tab']) {
+  await menu.getByText('Sort by', { exact: true }).waitFor()
+  for (const label of ['Reload', 'Show hidden entries', 'Search in this folder', 'Filter this folder', 'Add to favorites', 'Open in new tab']) {
     assert.equal(await menu.getByText(label, { exact: true }).count(), 0, label)
   }
 }
@@ -69,21 +69,31 @@ export async function checkMenus(page, workspace) {
   const linked = join(workspace, 'nested', 'linked.txt')
   const search = files.locator('[data-files-search]')
   const toggle = files.locator('[data-files-search-toggle]')
+  const level = files.getByRole('button', { name: 'This level only' })
   await body.press('Shift+F10')
   await checkBlankMenu(menu)
-  await choose('Filter this folder')
-  const filter = body.locator('[data-directory-filter] input')
-  await filter.fill('linked.txt')
-  await body.locator('[data-folder-filter-empty]').waitFor()
+  await page.keyboard.press('Escape')
   if (!await search.isVisible()) await toggle.click()
-  await search.fill('linked.txt')
-  await row(linked).waitFor()
-  // 收起搜索栏会保留查询，清空关键词才会回到之前过滤过的目录树。
-  await search.fill('')
-  await toggle.click()
+  await search.fill('./linked.txt')
   await body.locator('[data-folder-filter-empty]').waitFor()
-  assert.equal(await filter.inputValue(), 'linked.txt')
-  await filter.press('Escape')
+  assert.equal(await level.getAttribute('aria-pressed'), 'true')
+  await level.click()
+  assert.equal(await search.inputValue(), 'linked.txt')
+  assert.ok(await search.evaluate(node => node.matches(':focus')))
+  await row(linked).waitFor()
+  await level.click()
+  await body.locator('[data-folder-filter-empty]').waitFor()
+  await toggle.click()
+  assert.equal(await level.count(), 0)
+  await toggle.click()
+  assert.equal(await search.inputValue(), './linked.txt')
+  await files.locator('[data-files-search-clear]').click()
+  assert.equal(await level.getAttribute('aria-pressed'), 'false')
+  await search.fill('./dsh-folder')
+  await row(join(workspace, 'dsh-folder.tgz')).waitFor()
+  await search.press('Escape')
+  assert.equal(await search.inputValue(), '')
+  await toggle.click()
 
   const hidden = row(join(workspace, '.private.txt'))
   const eye = files.locator('[data-files-show-hidden]:visible')

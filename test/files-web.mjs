@@ -145,10 +145,19 @@ export async function checkDirectories(page, workspace, external) {
   const externalInput = pageBody.locator('[data-files-search]')
   await externalInput.fill('intro.txt')
   await pageBody.locator('[data-files-view="search"]').getByText('intro.txt', { exact: true }).waitFor()
-  // 保留一次未完成的查询，确认切换目录会取消请求，不把旧查询带到新的根。
+  // 切换搜索范围和进入新目录都必须取消未完成的查询，避免旧结果覆盖目录树。
   const stalled = request => request.url() === endpoint && request.postDataJSON().search?.query === 'delayed'
   const delay = route => { if (!stalled(route.request())) return route.fallback() }
   await page.route(endpoint, delay)
+  const [pending] = await Promise.all([page.waitForRequest(stalled), externalInput.fill('delayed')])
+  await Promise.all([
+    page.waitForEvent('requestfailed', event => event === pending),
+    pageBody.locator('[data-files-level-only]').click(),
+  ])
+  await pageBody.locator('[data-folder-filter-empty]').waitFor()
+  assert.equal(await externalInput.inputValue(), './delayed')
+  await externalInput.fill('intro.txt')
+  await pageBody.locator('[data-files-view="search"]').getByText('intro.txt', { exact: true }).waitFor()
   const [request] = await Promise.all([page.waitForRequest(stalled), externalInput.fill('delayed')])
   const cancelled = page.waitForEvent('requestfailed', event => event === request)
   await manual.locator('[data-folder-action="enter"]').first().click()

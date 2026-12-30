@@ -379,6 +379,7 @@ async function runWeb() {
     await nested.click({ button: 'middle' })
     assert.equal(await tabs.count(), count)
     const previewToggle = preview.locator('[data-files-show-hidden]')
+    assert.equal(await preview.locator('[data-files-level-only]').count(), 0)
     const previewField = await preview.locator('[data-files-search]').locator('..').boundingBox()
     const previewEye = await previewToggle.boundingBox()
     assert.ok(previewEye.x >= previewField.x + previewField.width)

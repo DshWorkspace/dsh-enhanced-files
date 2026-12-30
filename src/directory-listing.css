@@ -24,18 +24,16 @@
   line-height: 1;
 }
 
-[data-directory-filter],
+/* 原生清空按钮随查询挂载，范围开关始终排在它右侧。 */
+[data-files-level-only] {
+  order: 1;
+  font-weight: 600;
+}
+
 [data-directory-count] {
   position: sticky;
   background: var(--dsw-alias-bg-base);
   z-index: 1;
-}
-
-[data-directory-filter] {
-  top: 0;
-}
-
-[data-directory-count] {
   bottom: 0;
   margin-top: auto;
   padding-inline: 10px;

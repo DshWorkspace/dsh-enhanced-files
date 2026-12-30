@@ -13,6 +13,7 @@ import { folderView } from './folder-view.js'
 import { installTemporaryPreview } from './temporary-preview.jsx'
 import { installMultiSelect } from './multiselect.jsx'
 import { DirectoryListing } from './directory-listing.jsx'
+import { DirectorySearch } from './directory-search.jsx'
 import { installHistoryControls, historyMouse } from './history-controls.js'
 import { installTabManagement } from './tab-management.js'
 import { historyFor, remember, visit } from './folder-history.js'
@@ -49,15 +50,15 @@ function bindTree(entry, t, projects) {
   const Native = entry.component
   function Navigator({ directoryView, view, accessory, rowMenu, ...props }) {
     if (!accessory) return <Native {...props} />
-    const files = directoryView ?? props
     const render = (slot, input, options) => slot !== 'sidebar.files.tree'
       ? props.renderFactorySlot(slot, input, options)
-      : <DirectoryListing {...{ input, view, rowMenu, accessory, t, files, projects }} nativeT={props.t}>
+      : <DirectoryListing {...{ input, view, rowMenu, accessory, t, projects }} nativeT={props.t}>
         {(next, action) => props.renderFactorySlot(slot, next, {
           ...options, slots: { ...options?.slots, accessory: action },
         })}
       </DirectoryListing>
-    return <Native {...props} {...directoryView} useContextMenu={() => rowMenu} renderFactorySlot={render} />
+    return <DirectorySearch {...props} {...directoryView} navigator={Native} paneId={rowMenu.paneId}
+      view={view} label={t('view.levelOnly')} useContextMenu={() => rowMenu} renderFactorySlot={render} />
   }
   entry.component = Navigator
   return () => { if (entry.component === Navigator) entry.component = Native }
@@ -120,13 +121,13 @@ function FolderPage({ ctx, initial, project, info, props, visibility, external, 
   return <PathNavigation activeMenu={ctx.contextMenus.active} key={root} path={root} enter={enter} t={t} home={ctx.remote.$host?.home}
     mouse={historyMouse(history, change)} {...{ menu, tab, sessionId, project, access, openBackground, history, change }} showHidden={visibility}>
     {(edit, toggleHistory, expanded) => <FolderMenu rowMenu={rowMenu} files={files} entry={entry}>
-      {(listing, blank) => <>
+      {(listing, blank, collapse) => <>
         <FolderVisit {...{ files, info, root, access, sessionId, project, initial }} />
         <Body {...props} {...view} t={nativeT} useTabInfo={() => target} useContextMenu={() => rowMenu.header}
           renderFactorySlot={(slot, input, options) => props.renderFactorySlot(slot,
             slot === navigator ? { ...input, view: listing, directoryView: view, accessory, rowMenu } : input, options)}
           renderSlot={(slot, input) => <>
-            <FolderTools {...{ menu, files, info, history, change, enter, t, edit, access, toggleHistory, expanded }} />
+            <FolderTools {...{ menu, collapse, tab, history, change, enter, t, edit, access, toggleHistory, expanded }} />
             <div data-folder-handoff="">
               {external ? <>
                 <HiddenToggle visibility={visibility} t={nativeT} />
