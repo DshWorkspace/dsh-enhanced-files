@@ -88,6 +88,9 @@ export function Preferences({ t, usePreferences, setPreference, legacy, useFileM
 
   const disabled = snapshot.status !== 'ready' || !snapshot.writable || saving
   const gap = snapshot.value?.starGap ?? defaultStarGap
+  // 旧插件和简化路径开关都会改变末行，保存失败提示不属于设置项。
+  const switches = Object.entries(defaults).filter(([field]) =>
+    !(field in pathPreferences) || (!legacy && (field === 'simplifyPaths' || snapshot.value?.simplifyPaths !== false)))
   return h('div', null,
     h('div', { className: row.row + ' ' + row.stacked },
       h('div', { className: row.rowText },
@@ -116,10 +119,10 @@ export function Preferences({ t, usePreferences, setPreference, legacy, useFileM
         }),
         h('span', { className: row.unit }, 'px'))),
     legacy && h('p', null, t('legacy')),
-    Object.entries(defaults).map(([field, initial]) => {
-      if (field in pathPreferences && (legacy || (field !== 'simplifyPaths' && snapshot.value?.simplifyPaths === false))) return null
+    switches.map(([field, initial], index) => {
       const label = t(field)
-      return h('label', { key: field, className: row.row },
+      const style = index === switches.length - 1 ? { borderBottom: 0 } : undefined
+      return h('label', { key: field, className: row.row, style },
         h('span', { className: row.rowText }, h('span', { className: row.title }, label)),
         h(Switch, {
           label, checked: snapshot.value?.[field] ?? initial, disabled,
