@@ -14,6 +14,7 @@ import pkg from '../package.json' with { type: 'json' }
 import { checkQuick, checkCrossSession, checkQuickSource } from './quick-web.mjs'
 import { checkPicker, checkPickerSource, checkNativePicker } from './picker-web.mjs'
 import { checkSidebarMarks } from './sidebar-workspaces-web.mjs'
+import { checkCodeActions } from './vscode-web.mjs'
 import { checkMultiselect } from './multiselect-web.mjs'
 import { checkView } from './view-web.mjs'
 import { checkTemporaryPreview } from './preview-web.mjs'
@@ -230,6 +231,7 @@ async function runWeb() {
   // 无桌面的测试机也要跑文件关联缓存和目录菜单，所有启动请求都在浏览器内截获。
   await page.route('**/open-in-app/apps', route => route.fulfill({ json: { apps: ['explorer', 'vscode'] } }))
   await page.route('**/open-in-app/open', route => route.fulfill({ json: { ok: true } }))
+  await page.route('**/api/dsh-enhanced-files/vscode', route => route.fulfill({ status: 204 }))
   await page.route('**/api/present.host', route => route.fulfill({ json: { name: 'fixture', available: true, fileManager: 'explorer' } }))
   await page.route('**/api/desktopFiles/canOpen', route => route.fulfill({ json: {
     type: 'server-response', rpcId: route.request().postDataJSON().rpcId, result: { ok: true, value: true },
@@ -279,7 +281,10 @@ async function runWeb() {
   await draft.pressSequentially('Show the path fixtures')
   await send.click()
   await chat.getByText('Fixture response complete.', { exact: true }).waitFor()
-  if (fileModeOnly) return checkFileMode(page, alpha, url)
+  if (fileModeOnly) {
+    await checkFileMode(page, alpha, url)
+    return checkCodeActions(page, alpha)
+  }
   await checkMarkdown(page, true)
   if (process.env.FIREFOX_BIN) await checkFirefoxMarkdown(url, runtime)
   await checkDirectories(page, alpha, external)
@@ -303,6 +308,7 @@ async function runWeb() {
   await checkPreview(page)
   await checkApplications(page)
   await checkFileMode(page, alpha, url)
+  await checkCodeActions(page, alpha)
   await checkPluginInstall(page, alpha, reinstall)
   if (process.env.LEGACY_PACK) {
     await chat.getByText('Local folder', { exact: true }).click({ button: 'right' })

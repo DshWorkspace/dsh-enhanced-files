@@ -186,14 +186,14 @@ export async function checkFileMode(page, workspace, url) {
     assert.equal(await item(download).count(), 0)
     await item(host).click()
     await item('Open in VS Code').waitFor()
-    await Promise.all([page.waitForRequest(rpc), item('Open folder').click()])
+    await Promise.all([page.waitForResponse(rpc), item('Open folder').click()])
     assert.deepEqual(launches, [{ path: join(workspace, 'nested') }])
     await link('Desktop program').click(right)
     await item(host).waitFor()
     assert.equal(await item('Run').count(), 0)
     await item(host).click()
     await item('Run').waitFor()
-    await Promise.all([page.waitForRequest(rpc), item('Open in Hex Editor').click()])
+    await Promise.all([page.waitForResponse(rpc), item('Open in Hex Editor').click()])
     assert.deepEqual(launches.at(-1), { path: join(workspace, '..', 'outside.dir', 'DSH Desktop.ExE'), application: 'fixture.editor' })
 
     // 强制本机应覆盖已接入的移动服务。自动模式则应跟随服务注册和撤销即时切换。

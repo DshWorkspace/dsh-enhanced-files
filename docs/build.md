@@ -22,7 +22,7 @@
 - 工作区标记随完整测试检查文件树、独立目录及搜索。用 `PICKER_ONLY=1` 验证跨窗口增量和深浅主题，配合 `CODEX_PACK` 检查空项目多根及聚合去重。
 - 设置 `PICKER_ONLY=1` 单独检查目录选择器，额外重放四个双栏任务并核对实际提交路径，验证双栏滚动、慢请求、不可读父层、大目录截断和编辑取消。此时可指定 `FIREFOX_BIN` 改用 Firefox。指定 `SEARCH_EVERYWHERE_PACK` 为 Search Everywhere 安装包检查斜杠按键共存，`PICKER_CAPTURE=1` 在 `.runtime` 保存布局截图。
 - 指定 `FIREFOX_BIN` 为 Playwright 对应的 Firefox 可执行文件，额外在 Firefox 检查原生 Markdown 预览。
-- 设置 `FILE_MODE_ONLY=1` 单独检查文件操作模式，验证本机和远程切换、APK 原始字节、主机操作目标和可选分享服务。DSH 0.4 可指定 `MOBILE_PACK` 为 dsh-mobile 安装包，在手机视口检查 WebView 分享取消与保存。
+- 设置 `FILE_MODE_ONLY=1` 单独检查文件操作模式，验证本机和远程切换、APK 原始字节、主机操作目标和可选分享服务。检查 VS Code 的主机探测和访问限制，模拟只有 Windows 能找到 VS Code 的情况，拦截目录、会话和文件的启动请求。DSH 0.4 可指定 `MOBILE_PACK` 为 dsh-mobile 安装包，在手机视口检查 WebView 分享取消与保存。
 - 指定 `GLOBAL_TERMINAL_PACK` 为全局终端安装包，检查侧栏目录到真实终端的启动位置、进程独立性和失效目录。未指定时检查独立安装不显示该操作。
 - 指定 `REINSTALL_PROJECT` 为已运行 `npm run package:plugin` 的 dsh-plugin-reinstall 源码目录，复用其测试包验证右键直接安装、启用、同版本重装和不同路径升级后的实际运行结果。
 - 指定 `LEGACY_PACK` 为 dsh-simplify-path 安装包，检查两插件共存。设置 `STATIC_HTML=1` 在测试 Profile 中关闭代码工作视图，验证静态 HTML 沙箱。

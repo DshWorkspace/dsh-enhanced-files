@@ -5,6 +5,7 @@ import { useFileApplications } from '@deepseek-ai/dsh-client-ui-open-in-app/src/
 import { APP_LABEL_KEY } from '@deepseek-ai/dsh-client-ui-open-in-app/src/client/applications.ts'
 import { associationCache } from './associations.js'
 import { associationStorage } from './association-storage.js'
+import { installCodeActions } from './vscode-actions.js'
 import { name } from './preferences.js'
 import { adaptPreview } from './preview-slots.js'
 
@@ -16,7 +17,7 @@ export const menuPaths = new WeakMap()
 // 文件标签的弹窗目标是 tab。只关联本次弹窗实际解析的 file，不能按当前选中的标签推断。
 export const tabMenus = new WeakMap()
 
-// 与右键和标题栏共用宿主提供的打开、桌面可用性与反馈，插件不自行启动应用。
+// 与右键和标题栏共用宿主提供的打开、桌面可用性与反馈。
 export function nativePathActions(ctx) {
   return ctx.slots.entries(header).find(entry => entry.options.id === 'open-in-app')?.inject?.()
 }
@@ -190,6 +191,9 @@ export function installApplications(ctx, remote) {
           .catch(() => null)
           .then(async info => {
             windows.set(info?.fileManager === 'explorer')
+            if (!controller.signal.aborted && info?.available && windows.getSnapshot()) {
+              installCodeActions(scope, controller.signal)
+            }
             const storage = await associationStorage(info, scope.remote.$host?.home, controller.signal)
             return associationCache(read, windows.getSnapshot(), storage, changed)
           })

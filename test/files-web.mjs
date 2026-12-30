@@ -241,7 +241,7 @@ export async function checkDirectories(page, workspace, external) {
       await page.keyboard.press('Escape')
       continue
     }
-    await Promise.all([page.waitForRequest(rpc), option.click()])
+    await Promise.all([page.waitForResponse(rpc), option.click()])
     await menu.waitFor({ state: 'hidden' })
   }
   if (launches.length) assert.deepEqual(launches, [
@@ -369,7 +369,7 @@ async function checkFileLinks(page, workspace, external, rpc, launches) {
     assert.equal(await option('Open in sidebar').isEnabled(), true, '文件符号链接应显示可用的原生文件操作')
     assert.equal(await action.isEnabled(), desktop)
     if (desktop) {
-      await Promise.all([page.waitForRequest(rpc), action.click()])
+      await Promise.all([page.waitForResponse(rpc), action.click()])
       assert.deepEqual(launches.at(-1), expected)
     } else await page.keyboard.press('Escape')
     await menu.waitFor({ state: 'hidden' })
@@ -433,14 +433,14 @@ async function checkFileLinks(page, workspace, external, rpc, launches) {
   await page.locator('[data-open-path-more]:visible').first().click()
   await option('Hex Editor').waitFor()
   await option('Run').waitFor()
-  await Promise.all([page.waitForRequest(rpc), option('Hex Editor').click()])
+  await Promise.all([page.waitForResponse(rpc), option('Hex Editor').click()])
   assert.deepEqual(launches.at(-1), { path: exe, application: editor.id })
   await menu.waitFor({ state: 'hidden' })
-  await Promise.all([page.waitForRequest(rpc), page.locator('[data-open-path-open][aria-label="Run"]:visible').first().click()])
+  await Promise.all([page.waitForResponse(rpc), page.locator('[data-open-path-open][aria-label="Run"]:visible').first().click()])
   assert.deepEqual(launches.at(-1), { path: exe })
   await checkMenu(program, 'Run', { path: exe })
   await tab.click({ button: 'right' })
-  await Promise.all([page.waitForRequest(rpc), option('Run').click()])
+  await Promise.all([page.waitForResponse(rpc), option('Run').click()])
   assert.deepEqual(launches.at(-1), { path: exe })
   await menu.waitFor({ state: 'hidden' })
   await tab.click({ button: 'middle' })

@@ -1,4 +1,5 @@
 import { directoryRoute } from './directories.js'
+import { vscodeRoute } from './vscode-wsl.js'
 import z from '@deepseek-ai/schemastery'
 import { defaults, defaultStarGap } from './preferences.js'
 
@@ -13,5 +14,8 @@ export const Config = z.object({
 export function apply(ctx) {
   ctx.inject(['connection', 'workspaceFiles', 'fs', 'typert'], scope => {
     scope.effect(() => scope.connection.fetch.register(directoryRoute(scope)))
+  })
+  ctx.inject(['connection', 'desktopFiles'], scope => {
+    scope.effect(() => scope.connection.fetch.register(vscodeRoute(scope)))
   })
 }

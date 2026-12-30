@@ -29,6 +29,7 @@
     "locale/",
     "manual/",
     "src/directories.js",
+    "src/vscode-wsl.js",
     "src/owner-identity.js"
   ],
   "keywords": [
