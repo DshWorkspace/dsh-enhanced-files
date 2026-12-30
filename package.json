@@ -57,7 +57,7 @@
     "prepack": "npm run build",
     "test": "node --test test/*.test.js",
     "test:web": "node test/web.mjs",
-    "package:plugin": "node scripts/package.mjs"
+    "package:plugin": "dsh-plugin-pack"
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "~3.20.0-alpha.1"
@@ -80,6 +80,7 @@
     "@deepseek-ai/dsh-util-workspace-path": "0.3.0-rc.2",
     "@noble/hashes": "2.0.1",
     "clsx": "2.1.1",
+    "dsh-plugin-tools": "https://codeload.github.com/DshWorkspace/dsh-plugin-tools/tar.gz/ea035daeba2c0792d605ea0a4a8d3b69f9a62a2e",
     "esbuild": "0.27.0",
     "github-slugger": "2.0.0",
     "idb": "8.0.3",
