@@ -27,12 +27,8 @@ export function pathCopyItems(items, kind) {
   })
 }
 
-/** 标签菜单只复用所属资源的叶项。每个叶项仍通过原菜单的 select 复核并执行。 */
-export function tabCopies(items, kind, select) {
+export function tabCopies(items, kind) {
   return items.filter(item => item.id === fullId || item.id === formatsId || item.id === 'open-in-app.' + kind + '/copyPath')
-    .map(item => item.children
-      ? { ...item, resourceAction: item.id, children: item.children.map(child => ({ ...child, run: () => select(child.id) })) }
-      : { ...item, resourceAction: item.id, run: () => select(item.id) })
 }
 
 export function installPathCopies(ctx, config, legacy, projectOf, directoryOf) {

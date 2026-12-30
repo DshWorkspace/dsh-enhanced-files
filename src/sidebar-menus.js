@@ -42,18 +42,18 @@ function observeTab(value) {
   }
 }
 
-// 只转交明确选用的原生叶项。系统打开和复制继续遵守原提供者的能力、配置和权限。
+// 「复制为」和「在应用中打开」都要把选中的叶项交回原菜单，由原提供者复核并执行。
 function tabActions(menu, kind, remote) {
   const items = pathCopyItems(fileMenuItems(menu.source.getSnapshot()), kind)
-  const selected = filter => items.filter(filter).map(item => ({
-    ...item, resourceAction: item.id, run: () => menu.select(item.id),
-  }))
+  const bind = item => item.children
+    ? { ...item, children: item.children.map(bind) }
+    : { ...item, run: () => menu.select(item.id) }
   return [
-    ...tabCopies(items, kind, menu.select),
-    ...selected(hostAction),
-    ...selected(item => item.id === 'reference.file/addToChat' || item.id === name + '.folder/addToChat'),
-    ...remote ? selected(deviceAction) : [],
-  ]
+    ...tabCopies(items, kind),
+    ...items.filter(hostAction),
+    ...items.filter(item => item.id === 'reference.file/addToChat' || item.id === name + '.folder/addToChat'),
+    ...remote ? items.filter(deviceAction) : [],
+  ].map(item => ({ ...bind(item), resourceAction: item.id }))
 }
 
 /** 标签按右击时的真实目标取操作。行与空白区共享目录菜单，保留宿主对文件和路径的原有贡献。 */

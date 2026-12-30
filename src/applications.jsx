@@ -11,6 +11,8 @@ import { adaptPreview } from './preview-slots.js'
 
 const header = 'sidebar.right.tab.document.actions'
 const empty = 'sidebar.right.tab.document.unpreviewable'
+const directory = 'sidebar.right.tab.files.actions'
+const fileManagers = new Set(['explorer', 'finder', 'filemanager'])
 const associationKey = name + '.associations'
 // 同一次手势的系统打开和各个复制格式使用同一个 Host 解析结果。
 export const menuPaths = new WeakMap()
@@ -18,25 +20,43 @@ export const menuPaths = new WeakMap()
 export const tabMenus = new WeakMap()
 
 // 与右键和标题栏共用宿主提供的打开、桌面可用性与反馈。
-export function nativePathActions(ctx) {
-  return ctx.slots.entries(header).find(entry => entry.options.id === 'open-in-app')?.inject?.()
+export function nativePathActions(ctx, kind = 'file') {
+  const slot = kind === 'directory' ? directory : header
+  return ctx.slots.entries(slot).find(entry => entry.options.id === 'open-in-app')?.inject?.()
 }
 
-/** 远程目录页通过「更多操作」选择主机应用。沿用文件页的可用清单、成功后的默认选择和启动反馈。 */
-export function directoryApps(ctx, path, native) {
-  const action = ctx.slots.entries('sidebar.right.tab.files.actions').find(entry => entry.options.id === 'open-in-app')
-  const commands = action?.inject()
-  const apps = commands?.hooks.openInAppApps.getSnapshot() ?? []
-  return apps.filter(id => APP_LABEL_KEY[id]).map(id => ({
-    id: 'app:' + id, hostApp: true, icon: { key: 'open-in-app.application', src: commands.iconUrl(id) },
-    label: native('open.title', { app: native(APP_LABEL_KEY[id]) }),
-    disabled: commands.hooks.openInAppLaunch.getSnapshot().phase === 'busy',
-    async run() {
-      const result = await commands.launch(id, path)
-      if (result.kind === 'opened') commands.choose(id)
-      commands.report(result)
-    },
-  }))
+/** 和标题栏共用目录应用及最近选择。先确定标题栏的默认项，再去掉已有「打开文件夹」的系统应用。 */
+export function directoryApps(commands, path, native, remote) {
+  if (!commands) return []
+  const { openInAppApps, openInAppChoice, openInAppLaunch } = commands.hooks
+  const apps = (openInAppApps.getSnapshot() ?? []).filter(id => APP_LABEL_KEY[id])
+  const choice = openInAppChoice.getSnapshot()
+  const preferred = apps.includes(choice) ? choice : apps[0]
+  const disabled = openInAppLaunch.getSnapshot().phase === 'busy'
+  const actions = []
+  const children = []
+  for (const id of apps) {
+    if (!remote && fileManagers.has(id)) continue
+    // 远程模式已有「在主机上操作」子菜单，应用直接作为其叶项。
+    const direct = remote || id === preferred
+    const app = native(APP_LABEL_KEY[id])
+    const item = {
+      id: 'app:' + id, hostApp: true, icon: { key: 'open-in-app.application', src: commands.iconUrl(id) },
+      label: direct ? native('open.title', { app }) : app, disabled,
+      async run() {
+        const result = await commands.launch(id, path)
+        if (result.kind === 'opened') commands.choose(id)
+        commands.report(result)
+      },
+    }
+    if (direct) actions.push(item)
+    else children.push(item)
+  }
+  if (children.length) actions.push({
+    id: 'openWith', hostApp: true, label: native('menu.openIn'),
+    icon: { key: 'open-in-app.application' }, children, disabled,
+  })
+  return actions
 }
 
 // 桌面由 Host 决定。WSL 与 Windows 都通过资源管理器处理 EXE。
@@ -219,7 +239,6 @@ export function installApplications(ctx, remote) {
       const stop = scope.on('connection/reset', connect)
       return () => { stop(); lifetime.abort(); source.getSnapshot().clear(); restore() }
     })
-    const directory = 'sidebar.right.tab.files.actions'
     for (const slot of [header, empty, directory]) {
       adaptPreview(scope, slot, 'open-in-app', Native => function CachedOpenAction(props) {
         const cache = useSyncExternalStore(source.subscribe, source.getSnapshot)

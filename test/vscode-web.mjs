@@ -20,7 +20,7 @@ export async function checkCodeActions(page, workspace) {
   const launches = []
   const calls = []
   const detect = route => route.fulfill({ json: { name: 'wsl-host', available: true, fileManager: 'explorer' } })
-  const list = route => route.fulfill({ json: { apps: ['explorer'] } })
+  const list = route => route.fulfill({ json: { apps: ['explorer', 'cursor'] } })
   const open = route => {
     if (route.request().method() === 'GET') return route.fulfill({ json: { available: true } })
     calls.push(route.request().postDataJSON())
@@ -48,8 +48,59 @@ export async function checkCodeActions(page, workspace) {
     await page.locator('[data-chat-flow]:visible').getByText('Workspace root', { exact: true }).first().click()
     const directory = { kind: 'directory', path: workspace }
     const buttons = page.locator('[data-files-page]:visible [data-open-target="directory"] button')
+    const command = name => menu.getByText(name, { exact: true })
+    const title = app => buttons.first().and(page.locator(`[aria-label="Open in ${app}"]:enabled`)).waitFor()
+    const selectNative = async (button, app, path, status = 200) => {
+      const route = '**/open-in-app/open'
+      await page.route(route, request => request.fulfill({ status, json: { ok: status === 200 } }), { times: 1 })
+      const [response] = await Promise.all([page.waitForResponse(route), button.click()])
+      assert.deepEqual(response.request().postDataJSON(), { app, path })
+    }
     await buttons.nth(1).click()
     await choose(menu.getByText(/^VS Code(?: \(default\))?$/), directory)
+    await title('VS Code')
+    const body = page.locator('[data-files-page]:visible [data-files-body]')
+    const nested = body.getByText('nested', { exact: true })
+    const childPath = join(workspace, 'nested')
+    const right = { button: 'right' }
+    await nested.click(right)
+    await choose(command('Open in VS Code'), { kind: 'directory', path: childPath })
+
+    // 失败不改变默认选择，成功后一级菜单和标题栏一起切换。
+    for (const status of [502, 200]) {
+      await nested.click(right)
+      await command('Open in VS Code').waitFor()
+      assert.equal(await command('Open folder').count(), 1)
+      await command('Open in').click()
+      await command('Cursor').waitFor()
+      assert.equal(await command('VS Code').count(), 0)
+      assert.equal(await command('File Explorer').count(), 0)
+      await selectNative(command('Cursor'), 'cursor', childPath, status)
+      await title(status === 200 ? 'Cursor' : 'VS Code')
+    }
+    await body.press('Shift+F10')
+    await selectNative(command('Open in Cursor'), 'cursor', workspace)
+    await page.locator('[data-folder-more]:visible button').click()
+    await command('Open in').click()
+    await choose(command('VS Code'), directory)
+    await title('VS Code')
+
+    // 标题栏换回文件管理器后，后台目录标签也只保留「打开文件夹」，子菜单操作该标签指向的目录。
+    await buttons.nth(1).click()
+    await selectNative(command('File Explorer'), 'explorer', workspace)
+    await title('File Explorer')
+    const tabs = page.locator('[data-dockkit-tab]:visible')
+    const background = tabs.nth(await tabs.count())
+    await nested.click({ button: 'middle' })
+    await background.click(right)
+    await command('Open in').click()
+    await command('VS Code').waitFor()
+    assert.equal(await command('Open folder').count(), 1)
+    assert.equal(await command('Open in File Explorer').count(), 0)
+    assert.equal(await command('File Explorer').count(), 0)
+    await choose(command('VS Code'), { kind: 'directory', path: childPath })
+    await title('VS Code')
+    await background.click({ button: 'middle' })
     await session.click({ button: 'right' })
     await menu.getByText('Open in', { exact: true }).click()
     await choose(menu.getByText('VS Code', { exact: true }), directory)

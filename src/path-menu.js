@@ -113,6 +113,11 @@ function installFolderMenu(ctx, remote) {
   }))
   ctx.effect(() => menus.register({
     id: name + '.browse', target: 'directory', order: 90,
+    observe({ hostId }) {
+      // 菜单打开后，Host 仍可能补齐目录应用，例如 Windows 上安装的 VS Code。
+      const hooks = hostId === undefined && nativePathActions(ctx, 'directory')?.hooks
+      return hooks ? [hooks.openInAppApps, hooks.openInAppChoice, hooks.openInAppLaunch] : []
+    },
     async resolve(value, signal) {
       const { sessionId, path, hostId } = value
       if (hostId !== undefined) return []
@@ -132,7 +137,7 @@ function installFolderMenu(ctx, remote) {
             // 使用目录本身作为默认打开目标。原生 reveal 仍负责在父目录中选中它。
             desktop.report(await desktop.openPath(absolute, 'open'))
           } },
-        ...remote.getSnapshot() ? directoryApps(ctx, absolute, native) : [],
+        ...directoryApps(nativePathActions(ctx, 'directory'), absolute, native, remote.getSnapshot()),
       ]
     },
   }))

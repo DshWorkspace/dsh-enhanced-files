@@ -137,6 +137,12 @@ export async function checkMenus(page, workspace) {
   await files.locator('[data-files-root="' + empty + '"] [data-files-row="empty"]').waitFor()
   await blank()
   await checkBlankMenu(menu)
+  // 独立目录的标题栏选过 VS Code，空目录也共用这个选择。
+  await command('Open in VS Code').waitFor()
+  assert.equal(await command('Open in').count(), 0, '除文件管理器和默认应用外没有候选时省去子菜单')
+  const [launch] = await Promise.all([page.waitForResponse('**/open-in-app/open'), choose('Open in VS Code')])
+  assert.deepEqual(launch.request().postDataJSON(), { app: 'vscode', path: empty })
+  await blank()
   assert.equal(await menu.getByRole('menuitem', { name: 'Collapse all' }).isDisabled(), true)
   assert.equal(await command('Open in sidebar').count(), 0)
   await choose('Copy full path')
