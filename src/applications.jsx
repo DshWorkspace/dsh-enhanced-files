@@ -13,6 +13,8 @@ const empty = 'sidebar.right.tab.document.unpreviewable'
 const associationKey = name + '.associations'
 // 同一次手势的系统打开和各个复制格式使用同一个 Host 解析结果。
 export const menuPaths = new WeakMap()
+// 文件标签的弹窗目标是 tab。只关联本次弹窗实际解析的 file，不能按当前选中的标签推断。
+export const tabMenus = new WeakMap()
 
 // 与右键和标题栏共用宿主提供的打开、桌面可用性与反馈，插件不自行启动应用。
 export function nativePathActions(ctx) {
@@ -124,13 +126,18 @@ function installAssociationMenu(ctx, source, changes, remote) {
 function installMenuRefresh(ctx, source, query, checked, changes) {
   const desktop = ctx.remote.desktopFiles
   const previous = Object.getOwnPropertyDescriptor(desktop, 'applications')
+  function activeFile() {
+    const active = ctx.contextMenus.active.getSnapshot()
+    const target = active?.kind === 'tab' ? tabMenus.get(active.value)?.resource : active
+    if (target?.kind === 'file' && target.value.hostId === undefined) return target.value
+  }
   const applications = async (request, signal) => {
     const { path } = request
-    const target = ctx.contextMenus.active.getSnapshot()
-    if (target?.kind !== 'file' || target.value.hostId !== undefined) return query(request, signal)
+    const target = activeFile()
+    if (!target || (menuPaths.has(target) && menuPaths.get(target) !== path)) return query(request, signal)
     const cache = source.getSnapshot()
     const hit = cache.peek(path)
-    checked.get(target.value)?.set({ path, cache, hit, signal })
+    checked.get(target)?.set({ path, cache, hit, signal })
     if (hit === undefined && nativePathActions(ctx)) {
       void cache.read(path, signal)
       throw new DOMException('Background association lookup', 'AbortError')
@@ -141,8 +148,7 @@ function installMenuRefresh(ctx, source, query, checked, changes) {
   }
   // 只有本次手势仍在展示时才通知原生控制器。回读命中刚发布的结果，不再访问 Host。
   const stop = changes.subscribe(() => {
-    const target = ctx.contextMenus.active.getSnapshot()
-    const entry = target && checked.get(target.value)?.getSnapshot()
+    const entry = checked.get(activeFile())?.getSnapshot()
     if (!entry || entry.signal?.aborted || entry.cache !== source.getSnapshot()) return
     const apps = entry.cache.peek(entry.path)
     if (apps && apps !== entry.hit) void nativePathActions(ctx)?.applications(entry.path, entry.signal)

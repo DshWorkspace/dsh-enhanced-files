@@ -468,6 +468,8 @@ export async function checkPreview(page) {
 
 export async function checkApplications(page) {
   const link = page.getByText('Portable archive', { exact: true }).first()
+  const tab = page.locator('[data-dockkit-tab][aria-selected="true"]:visible').filter({ hasText: 'test.zip' })
+  const icon = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>').toString('base64')
   let calls = 0
   const route = '**/api/desktopFiles/applications'
   const archive = request => request.url().endsWith('/api/desktopFiles/applications')
@@ -481,7 +483,7 @@ export async function checkApplications(page) {
     const name = await held.promise
     if (!name) return request.abort()
     return request.fulfill({ json: { type: 'server-response', rpcId, result: { ok: true, value: [
-      { id: 'fixture.application', name, default: true, icon: null },
+      { id: 'fixture.' + name, name, default: true, icon: name === 'New Viewer' ? icon : null },
     ] } } })
   }
   await page.route(route, query)
@@ -494,6 +496,11 @@ export async function checkApplications(page) {
   await page.keyboard.press('Escape')
   await link.click()
   await page.locator('[data-textpreview-path]:visible').filter({ hasText: 'test.zip' }).waitFor()
+  // 首次查询还未完成。标签和预览必须复用聊天右键已发出的请求。
+  await tab.click({ button: 'right' })
+  await fallback.waitFor()
+  assert.equal(calls, 1, '文件标签不应另查正在加载的关联')
+  await page.keyboard.press('Escape')
   const more = page.locator('[data-open-path-more]:visible').first()
   await more.click()
   await menu.getByText('Show file location', { exact: true }).waitFor()
@@ -515,6 +522,10 @@ export async function checkApplications(page) {
   await reopen()
   await more.click()
   await menu.getByText(/Archive Viewer/).first().waitFor()
+  await page.keyboard.press('Escape')
+  await tab.click({ button: 'right' })
+  await menu.getByText('Open in Archive Viewer', { exact: true }).waitFor()
+  assert.equal(calls, 1, '文件标签应复用跨页面缓存')
   await page.keyboard.press('Escape')
   await link.click({ button: 'right' })
   await menu.getByText(/Archive Viewer/).first().waitFor()
@@ -556,6 +567,25 @@ export async function checkApplications(page) {
   await menu.getByText(/Archive Manager/).first().waitFor()
   await page.keyboard.press('Escape')
   assert.equal(calls, 4)
+
+  // 标签继承的菜单也应原地替换名称、图标和执行目标，保留本次右击的文件。
+  held = Promise.withResolvers()
+  await advance(4)
+  const [refresh] = await Promise.all([page.waitForRequest(archive), tab.click({ button: 'right' })])
+  await menu.getByText('Open in Archive Manager', { exact: true }).waitFor()
+  held.resolve('New Viewer')
+  const updated = menu.getByRole('menuitem', { name: 'Open in New Viewer', exact: true })
+  await updated.waitFor()
+  assert.equal(await updated.locator('img').getAttribute('src'), icon)
+  const rpc = '**/api/desktopFiles/open'
+  await page.route(rpc, route => route.fulfill({ json: {
+    type: 'server-response', rpcId: route.request().postDataJSON().rpcId, result: { ok: true, value: { opened: true } },
+  } }), { times: 1 })
+  const [launch] = await Promise.all([page.waitForRequest(rpc), updated.click()])
+  assert.deepEqual(launch.postDataJSON().payload.args.request, {
+    path: refresh.postDataJSON().payload.args.request.path, application: 'fixture.New Viewer',
+  })
+  assert.equal(calls, 5)
   await originalNow.evaluate(now => { Date.now = now })
   await originalNow.dispose()
 
@@ -566,7 +596,7 @@ export async function checkApplications(page) {
   held = Promise.withResolvers()
   await Promise.all([page.waitForRequest(archive), reopen()])
   await more.click()
-  assert.equal(await menu.getByText(/Archive Manager/).count(), 0)
+  assert.equal(await menu.getByText(/New Viewer/).count(), 0)
   held.resolve('Other Viewer')
   await menu.getByText(/Other Viewer/).first().waitFor()
   await page.keyboard.press('Escape')
@@ -592,9 +622,9 @@ export async function checkApplications(page) {
   await page.unroute(host, other)
   await reopen()
   await more.click()
-  await menu.getByText(/Archive Manager/).first().waitFor()
+  await menu.getByText(/New Viewer/).first().waitFor()
   await page.keyboard.press('Escape')
-  assert.equal(calls, 5)
+  assert.equal(calls, 6)
   await page.unroute(route, query)
-  console.log('通过打开方式共享查询、跨页面缓存、主机隔离和过期刷新成功与失败检查。')
+  console.log('通过文件标签与预览共享查询、跨页面缓存、主机隔离和过期刷新成功与失败检查。')
 }

@@ -1,5 +1,5 @@
 import { referenceAction } from './tree-references.js'
-import { fileMenuItems } from './applications.jsx'
+import { fileMenuItems, tabMenus } from './applications.jsx'
 import { viewMenu } from './directory-listing.jsx'
 import { IconCheckOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { checkIcon } from './menu-labels.js'
@@ -26,24 +26,34 @@ function installDirectoryReference(ctx, access, origins) {
   })
 }
 
+/** DSH 每次更新会撤销上一次 resolve。内嵌菜单跟随外层订阅，才能原地更新并保留选择回调。 */
+function observeTab(value) {
+  const entry = {}
+  tabMenus.set(value, entry)
+  return {
+    getSnapshot: () => entry.menu?.source.getSnapshot(),
+    subscribe(notify) {
+      entry.notify = notify
+      return () => {
+        tabMenus.delete(value)
+        entry.dispose?.()
+      }
+    },
+  }
+}
+
 // 只转交明确选用的原生叶项。系统打开和复制继续遵守原提供者的能力、配置和权限。
-async function tabActions(ctx, target, signal, remote) {
-  const { kind } = target
-  const menu = ctx.contextMenus.resolve(target)
-  // DSH 选择菜单项时会先撤销外层菜单，再同步执行回调。保留子菜单到本次选择结束。
-  signal.addEventListener('abort', () => queueMicrotask(menu.dispose), { once: true })
-  await menu.ready
-  signal.throwIfAborted()
+function tabActions(menu, kind, remote) {
   const items = pathCopyItems(fileMenuItems(menu.source.getSnapshot()), kind)
   const selected = filter => items.filter(filter).map(item => ({
     ...item, resourceAction: item.id, run: () => menu.select(item.id),
   }))
-  return {
-    desktop: selected(hostAction),
-    device: remote ? selected(deviceAction) : [],
-    copy: tabCopies(items, kind, menu.select),
-    draft: selected(item => item.id === 'reference.file/addToChat' || item.id === name + '.folder/addToChat'),
-  }
+  return [
+    ...tabCopies(items, kind, menu.select),
+    ...selected(hostAction),
+    ...selected(item => item.id === 'reference.file/addToChat' || item.id === name + '.folder/addToChat'),
+    ...remote ? selected(deviceAction) : [],
+  ]
 }
 
 /** 标签按右击时的真实目标取操作。行与空白区共享目录菜单，保留宿主对文件和路径的原有贡献。 */
@@ -57,15 +67,40 @@ export function installSidebarMenus(ctx, access, origins, fileTarget, remote) {
     name: 'contextMenu.icon', key: checkIcon.key,
   }, IconCheckOutlineRegular))
   installDirectoryReference(ctx, access, origins)
+  // 一个弹窗只解析一次文件和符号链接。后续关联更新同步读取同一资源，避免重新查询路径或短暂清空菜单。
+  async function inheritTabActions(value, target, actions, signal) {
+    const entry = tabMenus.get(value)
+    entry.dispose?.()
+    const captured = { sessionId: value.sessionId, path: target.path, paneId: value.paneId }
+    origins.set(captured, { tab: value.tab })
+    const resource = target.kind === 'file' ? await fileTarget(captured, signal) : { kind: target.kind, value: captured }
+    signal.throwIfAborted()
+    entry.resource = resource
+    const menu = ctx.contextMenus.resolve(resource)
+    entry.menu = menu
+    let stop
+    entry.dispose = () => {
+      stop?.()
+      entry.read = undefined
+      // 选择时外层先撤销订阅，再同步调用 menu.select。
+      queueMicrotask(menu.dispose)
+    }
+    await menu.ready
+    signal.throwIfAborted()
+    entry.target = target
+    entry.read = () => tabActions(menu, resource.kind, remote.getSnapshot())
+    stop = menu.source.subscribe(entry.notify)
+    return actions.concat(entry.read())
+  }
   for (const type of ['tab', 'directory', 'file']) {
     ctx.effect(() => ctx.contextMenus.register({
       id: name + '.sidebar', target: type, order: type === 'tab' ? 50 : 95,
-      observe: () => [access],
-      async resolve(value, signal) {
+      observe: value => type === 'tab' ? [access, observeTab(value)] : [access],
+      resolve(value, signal) {
         const { sessionId, tab } = value
         if (value.hostId !== undefined || !access.getSnapshot().enabled) return []
         const origin = origins.get(value)
-        if (!tab && !origin) return []
+        if (!tab && (!origin || origin.tab)) return []
         if (origin?.previewPath) return [favorite({ kind: 'file', path: origin.previewPath })]
         const target = tab ? access.tab(sessionId, tab.id) : { kind: type, path: value.path }
         const actions = []
@@ -73,14 +108,6 @@ export function installSidebarMenus(ctx, access, origins, fileTarget, remote) {
         if (!target) return actions
         const { kind, path } = target
         const paneId = origin?.paneId ?? value.paneId
-        let inherited
-        if (tab) {
-          const captured = { sessionId, path, paneId }
-          origins.set(captured, { tab })
-          const resource = kind === 'file' ? await fileTarget(captured, signal) : { kind, value: captured }
-          signal.throwIfAborted()
-          inherited = await tabActions(ctx, resource, signal, remote.getSnapshot())
-        } else if (origin.tab) return []
         const commands = origin?.commands
         const open = (mode, label) => ({
           id: mode, label, disabled: mode === 'split' && !canSplit(ctx.sidebarRight, sessionId, paneId),
@@ -113,7 +140,13 @@ export function installSidebarMenus(ctx, access, origins, fileTarget, remote) {
         }
         // 系统打开会解析符号链接，收藏必须与行内星标使用相同的列表路径。
         if (!commands) actions.push(favorite(origin?.path ? { kind, path: origin.path } : target))
-        if (inherited) actions.push(...inherited.copy, ...inherited.desktop, ...inherited.draft, ...inherited.device)
+        if (tab) {
+          const entry = tabMenus.get(value)
+          if (!entry.read || entry.target.path !== path || entry.target.kind !== kind) {
+            return inheritTabActions(value, target, actions, signal)
+          }
+          actions.push(...entry.read())
+        }
         return actions
       },
     }))
