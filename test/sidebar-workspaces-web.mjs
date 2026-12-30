@@ -2,6 +2,33 @@ import assert from 'node:assert/strict'
 import { dirname, join } from 'node:path'
 import { setPickerEnabled } from './picker-web.mjs'
 
+/** 让已展开的父子层同时受限，检查间距不能撑宽列表，也不能把星标推回名称上。 */
+async function checkStarLimit(body, gap) {
+  const { overflow, rows } = await body.evaluate((list, gap) => {
+    list.style.setProperty('--favorite-star-gap', gap + 'px')
+    const rows = Array.from(list.querySelectorAll('[data-row-star]'), star => {
+      const row = star.closest('[data-files-entry] > div')
+      const label = row.firstElementChild
+      const next = row.querySelector('[data-file-details], [data-folder-action="enter"]')
+      const { left, right } = star.getBoundingClientRect()
+      return {
+        left, right, nameEnd: label.lastElementChild.getBoundingClientRect().right,
+        limit: next?.getBoundingClientRect().left ?? row.getBoundingClientRect().right,
+      }
+    })
+    const overflow = list.scrollWidth - list.clientWidth
+    list.style.removeProperty('--favorite-star-gap')
+    return { overflow, rows }
+  }, gap)
+  assert.equal(overflow, 0, '星标间距不能导致文件列表横向溢出')
+  assert.ok(rows.length > 0)
+  for (const { left, right, nameEnd, limit } of rows) {
+    assert.ok(left >= nameEnd - 1, '星标不能遮挡文件名或图标')
+    assert.ok(right <= limit + 1, '星标不能越过行末或遮挡详情、深入按钮')
+  }
+  assert.ok(Math.abs(rows[0].right - rows[0].limit) <= 1, '空间不足时星标应贴近详情或深入按钮，不能提前截断名称')
+}
+
 /** 在标记实际占据的位置操作，确保图标和数字不会截获目录行的点击。 */
 export async function checkSidebarMarks(page, alpha, nested) {
   const home = dirname(alpha)
@@ -102,6 +129,14 @@ export async function checkSidebarMarks(page, alpha, nested) {
   assert.equal(await starX(nested), parentX, '子目录不能撑宽父目录的名称列')
   assert.equal(await starX(child), await starX(long))
   assert.ok(await starX(child) > parentX)
+  await checkStarLimit(body, 10000)
+  await checkStarLimit(body, Number.MAX_SAFE_INTEGER)
+  const viewport = page.viewportSize()
+  await page.locator('[data-sidebar-right-mode="fullscreen"]:visible').click()
+  await page.setViewportSize({ width: 250, height: 760 })
+  await checkStarLimit(body, 100)
+  await page.setViewportSize(viewport)
+  await page.locator('[data-sidebar-right-mode="push"]:visible').click()
   await body.press('Shift+F10')
   await page.getByRole('menu').getByText('Details', { exact: true }).click()
   await row(nested).locator('[data-file-details]').waitFor()
@@ -118,14 +153,17 @@ export async function checkSidebarMarks(page, alpha, nested) {
   assert.deepEqual(await columns(file), edges, '悬停显示星标不能挤动详情列')
   await row(nested).hover()
   await capture('details')
-  const viewport = page.viewportSize()
   await page.locator('[data-sidebar-right-mode="fullscreen"]:visible').click()
+  await page.setViewportSize({ width: 180, height: 760 })
+  await checkStarLimit(body, 10000)
+  assert.deepEqual(await columns(long), await columns(nested), '极窄时子层缩进不能挤动行尾详情')
   await page.setViewportSize({ width: 340, height: 760 })
   const text = name('name with spaces.txt')
   await text.hover()
   assert.ok(await text.evaluate(el => el.scrollWidth > el.clientWidth), '窄栏应缩略长名称')
   assert.equal(await starX(child), await starX(long))
   assert.deepEqual(await columns(long), await columns(nested))
+  await checkStarLimit(body, Number.MAX_SAFE_INTEGER)
   await row(long).locator('[data-row-star]').click()
   await row(long).locator('[data-row-star][aria-pressed=true]').click()
   await capture('compact')

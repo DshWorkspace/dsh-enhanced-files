@@ -44,8 +44,13 @@
 /* 每个原生 ul 独立计算名称列。行与 li 共用这一层的列，子树和加载提示跨整行。 */
 [data-files-body] ul:has(> [data-files-entry] > div [data-row-star]) {
   display: grid;
-  /* 名称与间距可以收窄，按钮和详情保留固有宽度。 */
-  grid-template-columns: minmax(0, max-content) minmax(0, var(--favorite-star-gap)) minmax(max-content, 1fr);
+  /* 极窄时让子层借用缩进，保持行尾和详情列对齐。 */
+  justify-content: end;
+  /* 间距上限按本层宽度解析，避免固定像素值参与父层的固有宽度计算。 */
+  grid-template-columns:
+    minmax(auto, max-content)
+    minmax(0, min(100%, var(--favorite-star-gap)))
+    minmax(max-content, 1fr);
 
   & > li, & > [data-files-entry] > * {
     grid-column: 1 / -1;
@@ -66,6 +71,14 @@
 
   & > [data-files-entry] > div > :first-child {
     padding-inline-end: 0;
+  }
+
+  /* 图标和工作区计数按实际宽度占位，名称至少能放下省略号。 */
+  & > [data-files-entry] > div > :first-child:has(> :nth-child(2)) {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-columns: max-content minmax(1em, max-content);
+    min-width: auto;
   }
 
   & > [data-files-entry] > div > :nth-child(2) {
