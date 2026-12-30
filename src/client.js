@@ -58,7 +58,7 @@ export function apply(ctx, config) {
   installHtmlImages(ctx)
   ctx.slots.inject('plugins.bundle.config', () => ctx.inject(['configForms', 'remote.pluginManager'], async child => {
     // Profile 里的偏好会覆盖整段行配置，设置页归属以实际启用的组合包为准。
-    const bundles = await child.remote.pluginManager.listBundles({ names: ['dsh-workspace'] })
+    const bundles = await child.remote.pluginManager.listBundles({ names: ['@lingsamuel/dsh-workspace', 'dsh-workspace'] })
     if (!bundles.ok) return
     const owner = bundles.value.find(pkg => pkg.enabled && pkg.rows.some(row => row.rowId === name && row.moduleName === name))
     const form = child.configForms.get(name)
