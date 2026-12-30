@@ -10,14 +10,13 @@ import { AddressEditor } from './address-editor.jsx'
 import { FavoriteIcon, FavoriteStar } from './favorite-star.jsx'
 import { HomeIcon, Tool } from './folder-navigation.jsx'
 import { move } from './history-controls.js'
-import { localWorkspaces } from './quick-records.js'
 
 /** 只在菜单展开时读取已有记录。这里没有会话要求，也不调用快速访问的标签跳转。 */
 function Shortcuts({ source, group, choose, t }) {
   const state = useSyncExternalStore(listener => source.subscribe(listener), () => source.getSnapshot())
-  const items = group === 'workspaces' ? localWorkspaces(state.items) : state[group].filter(item => item.kind === 'directory')
+  const items = group === 'workspaces' ? state?.items ?? [] : state[group].filter(item => item.kind === 'directory')
   if (!items.length) return <MenuItemButton disabled onSelect={() => {}}>{t('quickEmpty')}</MenuItemButton>
-  return items.map(({ title, path }) => <MenuItemButton key={path} onSelect={() => choose(path)}>
+  return items.map(({ title, path, workspaceId }) => <MenuItemButton key={workspaceId ?? path} onSelect={() => choose(path)}>
     <span data-picker-shortcut={path} title={path}>
       {title || workspaceTitleOf(path) || path}
       <PathLabel path={path} />
@@ -25,7 +24,7 @@ function Shortcuts({ source, group, choose, t }) {
   </MenuItemButton>)
 }
 
-function QuickFolders({ access, workspaces, load, t }) {
+function QuickFolders({ access, load, t }) {
   const [open, setOpen] = useState()
   const close = () => setOpen(undefined)
   return <div data-folder-access="">
@@ -40,7 +39,7 @@ function QuickFolders({ access, workspaces, load, t }) {
           <span>{t(label)}</span>
         </Tool>
       }>
-      {open === group && <Shortcuts source={group === 'workspaces' ? workspaces : access} group={group}
+      {open === group && <Shortcuts source={group === 'workspaces' ? access.projects : access} group={group}
         t={t} choose={path => { close(); void load(path) }} />}
     </Menu>)}
   </div>
@@ -90,7 +89,7 @@ export function PickerToolbar({ nav, access, ctx, t, browser, visibility, addres
       {level && <FavoriteStar data-current-star="" access={access} target={{ path: level.path, kind: 'directory' }} t={t} />}
     </div>
     <div data-picker-tools="" inert={mode === 'create'}>
-      <QuickFolders access={access} workspaces={ctx.workspaces.list} load={load} t={t} />
+      <QuickFolders access={access} load={load} t={t} />
       <label data-picker-search="">
         <IconSearchOutlineRegular size={14} />
         <input ref={filter} value={nav.filter} autoComplete="off" data-picker-filter="" className={css.pathInput}

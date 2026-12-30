@@ -44,14 +44,14 @@ function DirectoryAction({ ctx, absolutePath }) {
 }
 
 // 只给目录页的树和搜索结果绑定手势。文件预览旁的工作区导航原样传递。
-function bindTree(entry, t) {
+function bindTree(entry, t, projects) {
   const Native = entry.component
   function Navigator({ directoryView, view, accessory, rowMenu, ...props }) {
     if (!accessory) return <Native {...props} />
     const files = directoryView ?? props
     const render = (slot, input, options) => slot !== 'sidebar.files.tree'
       ? props.renderFactorySlot(slot, input, options)
-      : <DirectoryListing {...{ input, view, rowMenu, accessory, t, files }} nativeT={props.t}>
+      : <DirectoryListing {...{ input, view, rowMenu, accessory, t, files, projects }} nativeT={props.t}>
         {(next, action) => props.renderFactorySlot(slot, next, {
           ...options, slots: { ...options?.slots, accessory: action },
         })}
@@ -167,7 +167,7 @@ export function installFolders(ctx, config) {
     const preview = installTemporaryPreview(scope, config, access, t)
     const selection = installMultiSelect(scope, access, t)
     const Pin = installTabManagement(scope, access, t, preview)
-    scope.slots.inject(actions, () => bindTree(scope.slots.hostFace().factoryOf(navigator), t))
+    scope.slots.inject(actions, () => bindTree(scope.slots.hostFace().factoryOf(navigator), t, access.projects))
     const previewId = '@deepseek-ai/dsh-client-ui-sidebar-documentpreview'
     const ready = () => access.getSnapshot().ready
     for (const id of [filesId, previewId]) {

@@ -26,7 +26,12 @@ export function directoryRoute(ctx) {
     async fetch(request) {
       if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') return new Response(null, { status: 415 })
       const body = await request.json().catch(() => null)
-      if (body?.identity === true && body.hostId === undefined) return Response.json({ identity: ownerIdentity(ctx) }, { headers })
+      if (body?.identity === true && body.hostId === undefined) {
+        // 0.4 的执行主机插件会登记本机占位目录。沿用已有所有者请求排除它们，不读取远端或标记文件。
+        const store = ctx.get('execHostOption')?.store
+        return Response.json({ identity: ownerIdentity(ctx),
+          remoteStore: typeof store === 'string' && isAbsolute(store) ? store : undefined }, { headers })
+      }
       const { root, path, search, fileLink, hostId, inspect, completion, properties } = body ?? {}
       if (hostId !== undefined) return new Response(null, { status: 400 })
       if (completion !== undefined && (typeof completion?.prefix !== 'string' ||

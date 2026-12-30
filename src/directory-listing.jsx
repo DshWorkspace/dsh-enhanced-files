@@ -8,6 +8,7 @@ import { checkIcon } from './menu-labels.js'
 import { requestDirectory } from './folder-view.js'
 import { SelectableTree } from './multiselect.jsx'
 import { directoryOrder, visibleEntries } from './directory-order.js'
+import { useFolderLabel } from './workspace-label.jsx'
 import './directory-listing.css'
 
 const views = new WeakMap()
@@ -129,7 +130,7 @@ function LevelFilter({ view, t }) {
   </div>
 }
 
-function FolderRows({ input, files, view, rowMenu, accessory: Accessory, children, nativeT, t }) {
+function FolderRows({ input, files, view, rowMenu, accessory: Accessory, children, t }) {
   const tree = files.useStore(state => state.byPane[rowMenu.paneId].tree)
   const { count, rows } = useMemo(() => visibleEntries(input.root, input.entries, view.filter),
     [input.root, input.entries, view.filter])
@@ -181,8 +182,7 @@ function FolderRows({ input, files, view, rowMenu, accessory: Accessory, childre
   return <div data-directory-listing="">
     {view.filter !== null && <LevelFilter view={view} t={t} />}
     {filtered ? <p className={css.note} data-folder-filter-empty="">{t('view.empty')}</p>
-      : <SelectableTree input={next} rowMenu={rowMenu}>{row => raw ? children(row, action)
-        : <FileTree {...row} t={nativeT} order={order} useFactorySlot={() => action} />}</SelectableTree>}
+      : <SelectableTree input={next} rowMenu={rowMenu}>{row => children(row, action, raw ? undefined : order)}</SelectableTree>}
     {state && !state.loading && !state.failure && <div data-directory-count="" className={css.searchStatus}>
       <span>{t('view.count', { folders: String(count.directory), files: String(count.file) })}</span>
       {count.other > 0 && <span>{t('view.others', { count: String(count.other) })}</span>}
@@ -194,9 +194,14 @@ function FolderRows({ input, files, view, rowMenu, accessory: Accessory, childre
 
 /** 搜索结果保持原生匹配、排序和统计，目录过滤不改变递归搜索范围。 */
 export function DirectoryListing(props) {
-  const { input, rowMenu, accessory, children } = props
-  if (input.highlight !== undefined) {
-    return <SelectableTree input={input} rowMenu={rowMenu}>{row => children(row, accessory)}</SelectableTree>
+  const { input, rowMenu, accessory, children, projects, t, nativeT } = props
+  const folderLabel = useFolderLabel(projects, t)
+  function render(row, action, order) {
+    if (!folderLabel && !order) return children(row, action)
+    return <FileTree {...row} t={nativeT} order={order} folderLabel={folderLabel} useFactorySlot={() => action} />
   }
-  return <FolderRows {...props} />
+  if (input.highlight !== undefined) {
+    return <SelectableTree input={input} rowMenu={rowMenu}>{row => render(row, accessory)}</SelectableTree>
+  }
+  return <FolderRows {...props}>{render}</FolderRows>
 }

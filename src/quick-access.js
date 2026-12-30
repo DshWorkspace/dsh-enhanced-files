@@ -1,15 +1,15 @@
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
-import { distinctTitle, localDirectory, localWorkspaces, readRecords, recordKey, tabKey, tabTarget, targetKey, updateTargets } from './quick-records.js'
+import { distinctTitle, localDirectory, readRecords, recordKey, tabKey, tabTarget, targetKey, updateTargets } from './quick-records.js'
+import { workspaceDirectory } from './workspace-marks.js'
 import { name } from './preferences.js'
 import { requestDirectory } from './folder-view.js'
 import { focusTab, openTarget, panesOf } from './open-target.js'
 
 /** 面板显示时才关联工作区、会话标题与打开项，不跟随聊天流反复遍历整个会话目录。 */
-function inventory(ctx, positions) {
+function inventory(ctx, positions, workspaces) {
   const list = ctx.sessions.list.getSnapshot()
   const owners = new Map()
-  const workspaces = localWorkspaces(ctx.workspaces.list.getSnapshot().items)
   for (const { title, sessionIds } of workspaces) {
     for (const id of sessionIds) owners.set(id, title)
   }
@@ -35,6 +35,8 @@ const initialState = {
 export function quickAccess(ctx) {
   const sidebar = ctx.sidebarRight
   const { getSnapshot, subscribe, set } = createSnapshotStore(initialState)
+  const projects = workspaceDirectory(ctx.workspaces, { getSnapshot, subscribe })
+  const currentInventory = () => inventory(ctx, getSnapshot().positions, projects.getSnapshot()?.items ?? [])
   let storageKey
   let titleCache
   let lifetime
@@ -44,7 +46,7 @@ export function quickAccess(ctx) {
     const state = getSnapshot()
     if (!state.panel) return
     if (!localDirectory(ctx.sessions.list.getSnapshot(), state.panel.sessionId)) hide()
-    else update(inventory(ctx, state.positions))
+    else update(currentInventory())
   }
   function remember(patch) {
     if (!getSnapshot().enabled) return
@@ -75,7 +77,7 @@ export function quickAccess(ctx) {
     const cwd = localDirectory(list, sessionId)
     if (!cwd) return
     const title = list.byId[sessionId].title || workspaceTitleOf(cwd)
-    update({ panel: { sessionId, title, filter }, ...inventory(ctx, state.positions) })
+    update({ panel: { sessionId, title, filter }, ...currentInventory() })
   }
   function tab(sessionId, tabId) {
     const record = sidebar.openTabs.getSnapshot().find(item => item.sessionId === sessionId && item.tabId === tabId)
@@ -119,7 +121,7 @@ export function quickAccess(ctx) {
     const target = { path: item.path, kind: value.type }
     if (mode === 'open') {
       const exact = item.sessionId === sessionId && item.tabId
-      const matches = inventory(ctx, getSnapshot().positions).tabs.filter(row =>
+      const matches = currentInventory().tabs.filter(row =>
         row.sessionId === sessionId && targetKey(row) === targetKey(target))
       const currentPane = sidebar.commandTarget(null)?.paneId
       const pane = panesOf(sidebar).find(entry => entry.id === currentPane)
@@ -145,7 +147,7 @@ export function quickAccess(ctx) {
       storageKey = recordKey(new URL(document.baseURI).pathname, value.identity)
       let records
       try { if (storageKey) records = readRecords(localStorage, storageKey) } catch { storageKey = undefined }
-      update({ ...records, ready: true, enabled: true })
+      update({ ...records, remoteStore: value.remoteStore, ready: true, enabled: true })
       syncTabs()
     }
     // 同站点其他窗口修改的收藏和最近记录应立即可见。活动标签位置仍由各窗口自己的布局决定。
@@ -173,7 +175,7 @@ export function quickAccess(ctx) {
     return indexes.get(favorites).has(targetKey(item))
   }
   return {
-    getSnapshot, subscribe, show, hide, open, tab, isFavorite,
+    getSnapshot, subscribe, show, hide, open, tab, isFavorite, projects,
     toggle(item) {
       const { favorites } = getSnapshot()
       remember({ favorites: updateTargets(favorites, item, !isFavorite(item)) })

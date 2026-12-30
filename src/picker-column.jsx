@@ -1,11 +1,11 @@
 import { useId, useLayoutEffect } from 'react'
 import {
-  Button, IconChevronRightOutlineRegular, IconFolderCloseRegular, IconFolderOpenRegular,
+  Button, IconChevronRightOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import css from '@deepseek-ai/dsh-client-ui-directory-picker-browse/src/client/DirectoryBrowser.module.css'
 
 /** 两栏共用行和键盘行为。只有父层高亮真实的当前位置，键盘轮廓只标识焦点。 */
-export function PickerColumn({ side, nav, t, browser, children }) {
+export function PickerColumn({ side, nav, t, browser, folderLabel, children }) {
   const id = useId()
   const parent = side === 'parent'
   const level = parent ? nav.parent : nav.level
@@ -62,12 +62,11 @@ export function PickerColumn({ side, nav, t, browser, children }) {
       </div>}
       {rows.map((row, index) => {
         const here = row === level.current
-        const Folder = here ? IconFolderOpenRegular : IconFolderCloseRegular
         return <div key={row.path} id={id + index} role="option" data-picker-row={row.path} aria-selected={here}
           data-active={active === index || undefined}
           className={here ? css.row + ' ' + css.rowSelected : css.row} onClick={() => enter(row)}>
-          <Folder size={16} className={here ? css.rowIconSelected : css.rowIcon} />
-          <span className={css.rowName} title={row.name}>{row.name}</span>
+          {folderLabel(row.path, here, <span className={css.rowName} title={row.name}>{row.name}</span>,
+            here ? css.rowIconSelected : css.rowIcon)}
           <IconChevronRightOutlineRegular className={css.rowChevron} size={14} />
         </div>
       })}

@@ -1,8 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { visitRoot } from './folder-history.js'
-import { targetKey } from './quick-records.js'
+import { directoryKey as key } from './quick-records.js'
 
-const key = path => targetKey({ kind: 'directory', path })
 // 和 DSH 原生目录选择器一致。短请求保留当前画面，操作权限仍从请求发出时就锁定。
 const slowScanDelay = 300
 

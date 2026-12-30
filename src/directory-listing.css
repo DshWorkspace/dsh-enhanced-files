@@ -4,6 +4,26 @@
   flex-direction: column;
 }
 
+/* 选择器与侧栏共用原生图标和 Tag，数字保留完整宽度，长名称仍由原行截断。 */
+[data-folder-workspace], [data-folder-workspace-count] {
+  flex: none;
+  display: inline-flex;
+  color: var(--dsw-alias-state-business-primary);
+}
+
+[data-folder-workspace-count] { margin-inline-start: auto; }
+[data-folder-workspace-count] > [data-tone="info"] {
+  box-sizing: border-box;
+  min-inline-size: 18px;
+  block-size: 18px;
+  padding: 0 5px;
+  justify-content: center;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1;
+}
+
 [data-directory-filter],
 [data-directory-count] {
   position: sticky;

@@ -13,6 +13,7 @@ import row from '@deepseek-ai/dsh-client-ui-theme/src/client/FontSizeRow.module.
 
 export const dictionaries = {
   zh: {
+    workspaceRoot: '工作区根目录', workspaceChild: '下级目录中有 {count} 个工作区', workspaceChildren: '下级目录中有 {count} 个工作区',
     directoryPicker: '增强目录选择器', pickerAddress: '输入目录路径', pickerProjects: '已有项目',
     pickerHere: '选择此目录', pickerSelect: '选择「{name}」', pickerPath: '选择此路径',
     pickerParent: '选择', pickerTarget: '当前将选择', pickerCount: '{count} 个目录', pickerHint: '单击左侧目录查看内容',
@@ -34,6 +35,7 @@ export const dictionaries = {
     saveFailed: '无法保存文件增强设置',
   },
   en: {
+    workspaceRoot: 'Workspace root', workspaceChild: '{count} workspace below this folder', workspaceChildren: '{count} workspaces below this folder',
     directoryPicker: 'Enhanced directory picker', pickerAddress: 'Enter a folder path', pickerProjects: 'Projects',
     pickerHere: 'Select this folder', pickerSelect: 'Select “{name}”', pickerPath: 'Select this path',
     pickerParent: 'Select', pickerTarget: 'Selecting', pickerCount: 'Folders: {count}', pickerHint: 'Click a folder on the left to see its contents',

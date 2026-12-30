@@ -3,6 +3,7 @@ import { mkdir, stat, symlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { pressSideButton } from './history-web.mjs'
 import { checkPickerConcurrency } from './picker-loading-web.mjs'
+import { checkAddedMarks, checkSourceMarks } from './picker-workspaces-web.mjs'
 
 const add = page => page.getByRole('button', { name: 'Add workspace', exact: true })
 const at = (page, path) => page.locator(`[data-directory-picker][data-picker-path="${path}"]`).waitFor()
@@ -68,10 +69,11 @@ export async function checkNativePicker(page) {
 }
 
 /** Codex 与聚合页面从各自的工作区列表打开，按两次 Esc 回到原页面。 */
-export async function checkPickerSource(page, home) {
+export async function checkPickerSource(page, home, source = 'dsh', multiRoot = false) {
   await add(page).click()
   await at(page, home)
   const picker = page.locator('[data-directory-picker]')
+  await checkSourceMarks(page, picker, home, source, multiRoot)
   await page.keyboard.press('Slash')
   assert.equal(await picker.locator('input[name="path"]').inputValue(), home)
   await page.keyboard.press('Escape')
@@ -80,7 +82,7 @@ export async function checkPickerSource(page, home) {
   await picker.waitFor({ state: 'hidden' })
 }
 
-async function setEnabled(page, enabled) {
+export async function setPickerEnabled(page, enabled) {
   await page.getByRole('button', { name: 'Plugins', exact: true }).click()
   await page.locator('[data-plugin-package="dsh-enhanced-files"]').getByText('Enhanced Files', { exact: true }).click()
   const option = { name: 'Enhanced directory picker', exact: true }
@@ -141,9 +143,29 @@ async function checkSubmit(page, home, created, other) {
   await cancel.click()
   await project.click({ button: 'right' })
   await edit.click()
-  await dialog.getByRole('button', { name: 'Add folder', exact: true }).waitFor()
+  const addFolder = dialog.getByRole('button', { name: 'Add folder', exact: true })
+  await addFolder.waitFor()
   assert.equal(await addition.count(), 0)
-  await cancel.click()
+  // 0.4 实际保存第二个根，两根都要有图标，共同上级仍只计一个工作区。
+  const extra = join(dirname(created), 'extra')
+  await mkdir(extra)
+  await addFolder.click()
+  await at(page, home)
+  await page.keyboard.press('Slash')
+  await typeText(input, '~/picker/extra')
+  await input.press('Control+Enter')
+  await dialog.locator(`[title="${extra}"]`).waitFor()
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  await add(page).click()
+  await at(page, home)
+  const base = picker.locator(`[data-picker-row="${dirname(created)}"]`)
+  assert.equal(await base.locator('[data-folder-workspace-count]').innerText(), '1')
+  await base.click()
+  for (const path of [created, extra]) {
+    await picker.locator(`[data-picker-row="${path}"] [data-folder-workspace]`).waitFor()
+  }
+  await picker.locator('[data-picker-cancel]').click()
 }
 
 export async function checkPicker(page, home, alpha, standalone) {
@@ -401,13 +423,13 @@ export async function checkPicker(page, home, alpha, standalone) {
     assert.ok(await draft.evaluate(el => el.matches(':focus')))
     assert.equal(await draft.innerText(), text)
   }
-  await setEnabled(page, false)
+  await setPickerEnabled(page, false)
   await checkNativePicker(page)
-  await setEnabled(page, true)
+  await setPickerEnabled(page, true)
   await checkPickerSource(page, home)
   if (standalone) {
     await checkSubmit(page, home, created, alpha)
-    await checkMillerSubmissions(page, home, base)
+    await checkAddedMarks(page, home, base, () => checkMillerSubmissions(page, home, base))
     await checkImportPicker(page, home)
   }
   console.log('通过增强目录选择器的双栏导航、路径补全、过滤、快捷入口、创建与原生恢复检查。')

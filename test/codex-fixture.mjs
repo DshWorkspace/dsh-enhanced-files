@@ -11,7 +11,7 @@ const localFile = 'test/name with spaces.mjs'
 const lastFile = 'src/hidden-until-expanded.js'
 
 /** 通过本地 RPC 回放一个已完成的 Codex 轮次，Web 端由实际的 dsh-codex 插件渲染。 */
-export async function startCodexFixture(home, workspace, links) {
+export async function startCodexFixture(home, workspace, links, pickerOnly) {
   const socketPath = join(home, 'codex.sock')
   const now = Math.floor(Date.now() / 1000)
   const thread = {
@@ -32,9 +32,14 @@ export async function startCodexFixture(home, workspace, links) {
     { id: 'fixture-response', type: 'agentMessage', text: links + '\n\nCodex changes complete.' },
   ] }
   const emptyPage = { data: [], nextCursor: null }
+  // 专项验收中加入没有会话的多根项目。它的两个根应各有图标，但对共同祖先只贡献一次。
+  const projects = pickerOnly ? [{
+    id: 'picker-multiple', name: 'Picker project', createdAt: now, updatedAt: now,
+    roots: ['manual', 'nested'].map(dir => ({ path: join(workspace, dir) })),
+  }] : []
   const methods = {
     initialize: () => ({ userAgent: 'Codex fixture', codexHome: home }),
-    'project/list': () => emptyPage,
+    'project/list': () => ({ ...emptyPage, data: projects }),
     'thread/list': params => params?.archived || params?.parentThreadId ? emptyPage : { ...emptyPage, data: [thread, worktreeThread] },
     'thread/loaded/list': () => emptyPage,
     'thread/read': params => {

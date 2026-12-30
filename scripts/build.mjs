@@ -30,15 +30,18 @@ const client = await build({
       }))
     },
   }, {
-    // 原生文件树固定按名称排序。只为本插件内嵌的锁定版本开放可选层级排序，
-    // 保留宿主自身的工厂、其他插件及未指定排序时的原生行为。
+    // 只扩展插件内嵌的锁定版文件树。目录标记放入原按钮，沿用展开、多选和菜单，
+    // 并保留原生的名称匹配与高亮。宿主和其他插件使用的工厂不变。
     name: 'dsh-folder-order',
     setup(builder) {
       builder.onLoad({ filter: /dsh-client-ui-sidebar-files\/src\/client\/FileTree\.tsx$/ }, async ({ path }) => {
         const source = await readFile(path, 'utf8')
-        const contents = source.replace('orderOf(level), [sortKey]',
+        const ordered = source.replace('orderOf(level), [sortKey]',
           'tree.input.order?.(level, byName) ?? orderOf(level), [sortKey, tree.input.order]')
-        if (source === contents) throw new Error('请核对 DSH FileTree 的目录排序接口')
+        if (source === ordered) throw new Error('请核对 DSH FileTree 的目录排序接口')
+        const contents = ordered.replace(/\{expanded \? <IconFolderOpenRegular [^\n]+\}\s*\{label\}/,
+          '{input.folderLabel?.(entry.path, expanded, label, css.icon) ?? <>$&</>}')
+        if (ordered === contents) throw new Error('请核对 DSH FileTree 的目录图标与名称')
         return { contents, loader: 'tsx' }
       })
     },

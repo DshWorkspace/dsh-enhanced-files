@@ -9,6 +9,7 @@ import { HiddenToggle } from './hidden-files.jsx'
 import { usePickerNavigation } from './picker-navigation.js'
 import { PickerColumn } from './picker-column.jsx'
 import { PickerToolbar } from './picker-toolbar.jsx'
+import { useFolderLabel } from './workspace-label.jsx'
 import './directory-picker.css'
 
 const modal = 'enhancedFiles.directoryPicker'
@@ -17,6 +18,7 @@ const modal = 'enhancedFiles.directoryPicker'
 export function DirectoryPicker({ ctx, access, visibility, t, browser, busy, onPicked, onCancel, useRemoteAccess }) {
   const canCreate = useRemoteAccess('directoryPicker/createDirectory')
   const nav = usePickerNavigation(ctx.uiWorkspace, visibility, onPicked, busy)
+  const folderLabel = useFolderLabel(access.projects, t)
   const { level, mode, ancestor, list, history, loading, slow } = nav
   const [name, setName] = useState('')
   const address = useRef(null)
@@ -80,6 +82,7 @@ export function DirectoryPicker({ ctx, access, visibility, t, browser, busy, onP
     event.stopPropagation()
   }
 
+  if (!folderLabel) return null
   const label = creating ? browser('browser.create') : editing ? t('pickerPath')
     : ancestor
       ? t('pickerSelect', { name: level.crumbs.at(-1).name }) : t('pickerHere')
@@ -111,10 +114,10 @@ export function DirectoryPicker({ ctx, access, visibility, t, browser, busy, onP
       <div className={css.content} data-picker-content="">
         <div className={css.millerRow} data-picker-columns="">
           {ancestor && <>
-            <PickerColumn side="parent" {...{ nav, t, browser }} />
+            <PickerColumn side="parent" {...{ nav, t, browser, folderLabel }} />
             <span className={css.divider} />
           </>}
-          <PickerColumn side="current" {...{ nav, t, browser }}>
+          <PickerColumn side="current" {...{ nav, t, browser, folderLabel }}>
             {creating && <label data-picker-new="">
               <span className={css.createIn} title={level.path}>{browser('browser.createIn', { name: level.path })}</span>
               <input autoFocus data-picker-name="" className={css.createInput} aria-label={browser('browser.folderName')}

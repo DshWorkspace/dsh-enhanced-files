@@ -10,6 +10,8 @@ export function targetKey({ path, kind }) {
   return kind + ':' + key.replace(/\/+$/, '')
 }
 
+export const directoryKey = path => targetKey({ kind: 'directory', path })
+
 export function tabKey({ sessionId, tabId }) {
   return JSON.stringify([sessionId, tabId])
 }
@@ -21,10 +23,24 @@ export function localDirectory(list, id) {
   return selectSessionDirectory(list, id)
 }
 
-/** 无需活动会话。选择器和快速访问只收录 Host 上有明确本机路径的工作区。 */
-export function localWorkspaces(items) {
-  return items.filter(item => !item.preview && !item.hostId && item.path && isAbsoluteWorkspacePath(item.path))
-    .map(({ path, title, sessionIds }) => ({ path, title: title || workspaceTitleOf(path), kind: 'directory', sessionIds }))
+/** 新环境可能先于工作区行到达。整组采用最新资源，避免变更主目录后仍标出旧路径。 */
+export function localWorkspaces(items, environments = [], remoteStore) {
+  const folders = new Map(environments.map(item => [item.environmentId, item.resources]))
+  const excluded = remoteStore && directoryKey(remoteStore) + '/'
+  const local = path => typeof path === 'string' && isAbsoluteWorkspacePath(path) &&
+    (!excluded || !directoryKey(path).startsWith(excluded))
+  const rows = []
+  for (const row of items) {
+    if (row.preview || row.hostId || !local(row.path)) continue
+    const resources = folders.get(row.defaultEnvironmentId)
+    const roots = resources?.length ? resources.filter(item => item.kind === 'dir').map(item => item.path)
+      : row.roots?.length ? row.roots : [row.path]
+    const path = roots[0]
+    if (!local(path)) continue
+    rows.push({ workspaceId: row.workspaceId, path, roots: roots.filter(local), kind: 'directory',
+      title: row.title || workspaceTitleOf(path), sessionIds: row.sessionIds })
+  }
+  return rows
 }
 
 /** 只读取已经公布的布局，绝不为未激活的会话创建 occurrence。 */

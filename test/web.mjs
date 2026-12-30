@@ -13,6 +13,7 @@ import { chromium, firefox } from 'playwright-core'
 import pkg from '../package.json' with { type: 'json' }
 import { checkQuick, checkCrossSession, checkQuickSource } from './quick-web.mjs'
 import { checkPicker, checkPickerSource, checkNativePicker } from './picker-web.mjs'
+import { checkSidebarMarks } from './sidebar-workspaces-web.mjs'
 import { checkMultiselect } from './multiselect-web.mjs'
 import { checkView } from './view-web.mjs'
 import { checkTemporaryPreview } from './preview-web.mjs'
@@ -157,7 +158,7 @@ async function runWeb() {
   await mkdir(join(home, 'tmp'))
   process.env.TMPDIR = runtime
   model = await startModel()
-  if (codexPack) codex = await startCodexFixture(home, alpha, fileLinks(alpha, external))
+  if (codexPack) codex = await startCodexFixture(home, alpha, fileLinks(alpha, external), pickerOnly)
   const environment = {
     ...process.env,
     PATH: `${dirname(dsh)}${delimiter}${process.env.PATH}`,
@@ -246,14 +247,14 @@ async function runWeb() {
       await checkQuickSource(page, alpha)
       await checkPluginInstall(page, alpha)
     }
-    await checkPickerSource(page, home)
+    await checkPickerSource(page, home, 'codex', pickerOnly)
     if (!pickerOnly) await verifyCodexTurnChanges(page, codex.literalCode, checkCodexFiles)
     const aggregate = new URL(native)
     aggregate.searchParams.set('mode', 'aggregate')
     // 通过聚合入口自己的当前会话恢复逻辑打开同一条历史。新 Profile 默认会自动建立原生草稿。
     await page.evaluate(() => localStorage.setItem('dsh.aggregate.sessions.current', JSON.stringify({ sessionId: 'codex:codex-path-fixture' })))
     await page.goto(aggregate.href)
-    await checkPickerSource(page, home)
+    await checkPickerSource(page, home, 'aggregate', pickerOnly)
     if (!pickerOnly) await checkCodexFiles()
     await page.goto(native.href)
     if (!pickerOnly) console.log('通过 dsh-codex 的历史文件变更列表、差异标题、展开更多文件和工作树选择器。')
@@ -279,6 +280,7 @@ async function runWeb() {
   if (process.env.FIREFOX_BIN) await checkFirefoxMarkdown(url, runtime)
   await checkDirectories(page, alpha, external)
   await checkQuick(page, alpha, betaWorkspace)
+  await checkSidebarMarks(page, alpha, betaWorkspace)
   await checkTerminalMenu(page, alpha, terminalInput)
   await checkMenus(page, alpha, external)
   await checkFileToolbar(page, home, alpha)
