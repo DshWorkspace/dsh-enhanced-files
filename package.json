@@ -87,6 +87,7 @@
     "mdast-util-math": "3.0.0",
     "micromark-extension-gfm": "3.0.0",
     "micromark-extension-math": "3.1.0",
+    "mime": "4.1.0",
     "parse5": "7.3.0",
     "playwright-core": "1.64.1",
     "ws": "8.23.0"

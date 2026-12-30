@@ -6,6 +6,7 @@ import { Preferences, dictionaries } from './settings.js'
 import { installApplications } from './applications.jsx'
 import { installFolders } from './folders.jsx'
 import { installHtmlImages } from './html-images.jsx'
+import { installFileMode } from './file-mode.js'
 
 const fields = Object.keys(pathPreferences)
 
@@ -50,9 +51,10 @@ function installPaths(ctx, config, legacy) {
 export function apply(ctx, config) {
   ctx.effect(() => ctx.locale.register(name, dictionaries))
   const legacy = window.__DSH_BOOT__?.entries?.some(entry => entry.id === 'dsh-simplify-path')
+  const { preference, remote } = installFileMode(ctx)
   installPaths(ctx, config, legacy)
-  installFolders(ctx, config)
-  installApplications(ctx)
+  installFolders(ctx, config, remote)
+  installApplications(ctx, remote)
   installHtmlImages(ctx)
   ctx.slots.inject('plugins.bundle.config', () => ctx.inject(['configForms', 'remote.pluginManager'], async child => {
     // Profile 里的偏好会覆盖整段行配置，设置页归属以实际启用的组合包为准。
@@ -64,7 +66,8 @@ export function apply(ctx, config) {
       name: owner ? 'plugins.row.config' : 'plugins.bundle.config',
       key: owner ? owner.name + '#' + name : name, locale: name,
       inject: () => ({
-        legacy, hooks: { preferences: form },
+        legacy, hooks: { preferences: form, fileMode: preference, remoteMode: remote },
+        setFileMode: value => preference.set(value),
         setPreference: (field, value) => form.set(field, value),
       }),
     }, Preferences)

@@ -7,6 +7,7 @@ import { name } from './preferences.js'
 import { pathCopyItems, tabCopies } from './path-copy.js'
 import { localDirectory } from './quick-records.js'
 import { canSplit, openTarget } from './open-target.js'
+import { hostAction, deviceAction } from './remote-menu.js'
 
 /** 目录作为完整引用插入，沿用 DSH 的文件语法将末尾斜杠放进引号内。
  * 原生目录补全形态保留未闭合的引号，不适合已经选定的目录。
@@ -26,7 +27,7 @@ function installDirectoryReference(ctx, access, origins) {
 }
 
 // 只转交明确选用的原生叶项。系统打开和复制继续遵守原提供者的能力、配置和权限。
-async function tabActions(ctx, target, signal) {
+async function tabActions(ctx, target, signal, remote) {
   const { kind } = target
   const menu = ctx.contextMenus.resolve(target)
   // DSH 选择菜单项时会先撤销外层菜单，再同步执行回调。保留子菜单到本次选择结束。
@@ -34,19 +35,19 @@ async function tabActions(ctx, target, signal) {
   await menu.ready
   signal.throwIfAborted()
   const items = pathCopyItems(fileMenuItems(menu.source.getSnapshot()), kind)
-  const selected = (...ids) => items.filter(item => ids.includes(item.id)).map(item => ({
-    ...item, run: () => menu.select(item.id),
+  const selected = filter => items.filter(filter).map(item => ({
+    ...item, resourceAction: item.id, run: () => menu.select(item.id),
   }))
-  const native = 'open-in-app.' + kind
   return {
-    desktop: selected(native + '/open', name + '.associations/open', native + '/reveal', name + '.browse/enter'),
+    desktop: selected(hostAction),
+    device: remote ? selected(deviceAction) : [],
     copy: tabCopies(items, kind, menu.select),
-    draft: selected('reference.file/addToChat', name + '.folder/addToChat'),
+    draft: selected(item => item.id === 'reference.file/addToChat' || item.id === name + '.folder/addToChat'),
   }
 }
 
 /** 标签按右击时的真实目标取操作。行与空白区共享目录菜单，保留宿主对文件和路径的原有贡献。 */
-export function installSidebarMenus(ctx, access, origins, fileTarget) {
+export function installSidebarMenus(ctx, access, origins, fileTarget, remote) {
   const t = ctx.locale.bind(name)
   const sidebar = ctx.locale.bind('sidebarFiles')
   const favorite = target => ({
@@ -82,7 +83,7 @@ export function installSidebarMenus(ctx, access, origins, fileTarget) {
           origins.set(captured, { tab })
           const resource = kind === 'file' ? await fileTarget(captured, signal) : { kind, value: captured }
           signal.throwIfAborted()
-          inherited = await tabActions(ctx, resource, signal)
+          inherited = await tabActions(ctx, resource, signal, remote.getSnapshot())
         } else if (origin.tab) return []
         const { commands, visibility } = origin ?? {}
         const open = (mode, label) => ({
@@ -121,7 +122,7 @@ export function installSidebarMenus(ctx, access, origins, fileTarget) {
         }
         // 系统打开会解析符号链接，收藏必须与行尾星标使用相同的列表路径。
         actions.push(favorite(origin?.path ? { kind, path: origin.path } : target))
-        if (inherited) actions.push(...inherited.copy, ...inherited.desktop, ...inherited.draft)
+        if (inherited) actions.push(...inherited.copy, ...inherited.desktop, ...inherited.draft, ...inherited.device)
         return actions
       },
     }))

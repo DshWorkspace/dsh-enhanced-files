@@ -78,6 +78,8 @@
 [data-folder-handoff] { grid-area: 2 / 5; gap: 4px; }
 [data-folder-more] { grid-area: 2 / 6; }
 [data-folder-host="preview"] :has(> [data-textpreview-path]) > :has(> [data-preview-star]) { display: contents; }
+/* 跨会话文档没有收藏星标，原生打开按钮收起后仍需保留设备操作。 */
+:has(> [data-textpreview-path]) > :has(> [data-device-download]) { display: contents; }
 [data-folder-host="preview"] [data-textpreview-path] { order: -2; margin-inline-end: 0; }
 [data-folder-host="preview"] [data-preview-star] { order: -1; }
 

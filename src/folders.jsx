@@ -6,7 +6,8 @@ import { FilesBody } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/F
 import { treeRootOf } from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/workspace-tree.ts'
 import { name } from './preferences.js'
 import { adaptPreview, localSessionFile, useSessionLocation } from './preview-slots.js'
-import { folderRowMenu, installPathMenus, pathHeaderMenu } from './path-menu.js'
+import { folderRowMenu, installPathMenus, pathHeaderMenu, previewMenuTarget } from './path-menu.js'
+import { DeviceDownload } from './device-actions.jsx'
 import { HiddenToggle, installHiddenFiles } from './hidden-files.jsx'
 import { folderView } from './folder-view.js'
 import { installTemporaryPreview } from './temporary-preview.jsx'
@@ -150,10 +151,10 @@ function WorkspaceRoot({ tab }) {
 }
 
 /** 保留 DSH 的资源地址和会话。只有 Host 确认的目录才交给文件页，预览路径另开文件页跳转。 */
-export function installFolders(ctx, config) {
+export function installFolders(ctx, config, remote) {
   ctx.inject(['remote', 'sessions', 'workspaces', 'uiWorkspace', 'locale', 'slots', 'contextMenus', 'sidebarRight', 'sidebarRightTabs', 'remote.workspaceFiles', 'typert'], scope => {
     const access = quickAccess(scope)
-    installPathMenus(scope, access)
+    installPathMenus(scope, access, remote)
     const visibility = installHiddenFiles(scope, scope.locale.bind('sidebarFiles'))
     const t = scope.locale.bind(name)
     scope.inject(['shortcuts', 'remoteAccess'], child => {
@@ -208,29 +209,38 @@ export function installFolders(ctx, config) {
         const loaded = useSyncExternalStore(access.subscribe, ready)
         const menu = props.useContextMenu()
         const current = props.useStore(state => state.byTab[tab.id])
+        const device = useSyncExternalStore(remote.subscribe, remote.getSnapshot)
         const hasContent = !!current && !current.failure && (current.version !== undefined || !!current.complete || current.pages?.length > 0)
         const local = !!file && hostId === undefined && file.sessionId === props.sessionId
         const root = meta.value?.absolutePath ?? (file && resolveWorkspacePath(cwd, file.path))
         useEffect(() => {
           if (local && loaded && tab.visible && hasContent && !meta.failure) access.visited({ path: root, kind: 'file' })
         }, [local, loaded, tab.visible, hasContent, root, meta.failure])
-        if (!local) return <Native {...props} />
         const openBackground = (path, kind, params) =>
           openTarget(scope, props.sessionId, { path, kind }, 'background', info.panel.id, params)
-        const renderSlot = markdownSlots(scope, props, info, root, (path, params) => openBackground(path, 'file', params))
-        if (!scope.sidebarRightTabs.get('files')) return <Native {...props} renderSlot={renderSlot} />
+        const render = local ? markdownSlots(scope, props, info, root, (path, params) => openBackground(path, 'file', params))
+          : props.renderSlot
+        // 跨会话预览必须沿用资源地址里的会话。带 hostId 的执行主机文件仍完整交给 DSH。
+        const renderSlot = (slot, input, options) => {
+          const content = render(slot, input, options)
+          const header = slot === 'sidebar.right.tab.document.actions'
+          if (!header && slot !== 'sidebar.right.tab.document.unpreviewable') return content
+          const showDevice = device && file && input.hostId === undefined
+          return <>
+            {header && local && <FavoriteStar data-preview-star="" access={access} t={t} target={{ path: root, kind: 'file' }} />}
+            {showDevice && <DeviceDownload ctx={scope} t={t} sessionId={file.sessionId} path={input.absolutePath} prominent={!header} />}
+            {content}
+            {showDevice && header && props.renderFactorySlot('contextMenu.button', {
+              target: previewMenuTarget(file.sessionId, input.absolutePath, info.panel.id), label: t('quickMore'), size: 'sm',
+            })}
+          </>
+        }
+        if (!local || !scope.sidebarRightTabs.get('files')) return <Native {...props} renderSlot={renderSlot} />
         if (!namesDirectory(meta.failure)) return <PathNavigation activeMenu={scope.contextMenus.active} path={root} file t={t}
           {...{ menu, tab, access, openBackground }} showHidden={visibility} sessionId={props.sessionId} project={cwd}
           enter={browsePath => tab.actions.openTab('files', { params: { browsePath } })}>
           {() => <Native {...props} useContextMenu={() => pathHeaderMenu(menu.getTriggerProps, info.panel.id, root)}
-            renderSlot={(slot, input, options) => {
-              const content = renderSlot(slot, input, options)
-              if (slot !== 'sidebar.right.tab.document.actions') return content
-              return <>
-                <FavoriteStar data-preview-star="" access={access} t={t} target={{ path: root, kind: 'file' }} />
-                {content}
-              </>
-            }} />}
+            renderSlot={renderSlot} />}
         </PathNavigation>
         if (!loaded) return null
         if (revealableDirectory(file, props.sessionId, cwd)) return <Native {...props} />

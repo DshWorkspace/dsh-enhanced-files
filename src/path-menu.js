@@ -5,9 +5,12 @@ import { createContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-me
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { IconPluginPinwheelOutlineRegular, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { namesDirectory } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/failure-line.ts'
+import { unviewableBinaryPath } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/document/unviewable.ts'
 import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 import { fileAddressFor, isAbsoluteWorkspacePath, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
-import { fileMenuItems, localFileMenu, nativePathActions } from './applications.jsx'
+import { directoryApps, fileMenuItems, localFileMenu, menuPaths, nativePathActions } from './applications.jsx'
+import { installShare } from './device-actions.jsx'
+import { remoteMenu } from './remote-menu.js'
 import { requestDirectory } from './folder-view.js'
 import { openInstaller, pluginArchivePath } from './plugin-install.js'
 import { FileInstaller } from './file-installer.jsx'
@@ -18,6 +21,14 @@ import { installSidebarMenus } from './sidebar-menus.js'
 // 同一路径可以分别出现在聊天、标题、树和多个标签。按 DSH 捕获的目标对象关联操作，
 // 不把组件回调写入可序列化的菜单目标，也不从当前选中标签猜测命令归属。
 const origins = new WeakMap()
+const resourceMenus = new Set(['file', 'directory', 'tab', 'workspace', 'image', 'session', 'sessionHeader'])
+
+/** 预览的省略号按钮直接打开原生菜单，此时预览已提供授权解析后的路径。 */
+export function previewMenuTarget(sessionId, path, paneId) {
+  const value = { sessionId, path, paneId }
+  origins.set(value, { paneId, previewPath: path })
+  return localFileMenu(value, path)
+}
 
 export function folderStepTarget(sessionId, path, enter) {
   const value = { sessionId, path }
@@ -86,7 +97,7 @@ async function resolveFileLink(ctx, target, signal) {
 }
 
 /** 注册目录操作。系统打开与预览页共用 Host 提供的桌面能力。 */
-function installFolderMenu(ctx) {
+function installFolderMenu(ctx, remote) {
   const menus = ctx.contextMenus
   const t = ctx.locale.bind(name)
   const native = ctx.locale.bind('open-in-app')
@@ -121,6 +132,7 @@ function installFolderMenu(ctx) {
             // 使用目录本身作为默认打开目标。原生 reveal 仍负责在父目录中选中它。
             desktop.report(await desktop.openPath(absolute, 'open'))
           } },
+        ...remote.getSnapshot() ? directoryApps(ctx, absolute, native) : [],
       ]
     },
   }))
@@ -166,8 +178,9 @@ function installPluginMenu(ctx, stat) {
 }
 
 /** Markdown 和工具卡经常只有路径。延迟到手势时才识别类型，不为历史中的每条链接发请求。 */
-export function installPathMenus(ctx, access) {
+export function installPathMenus(ctx, access, remote) {
   const menus = ctx.contextMenus
+  const t = ctx.locale.bind(name)
   const method = ctx.typert.remotes.get('workspaceFiles/stat')
   const usesLocation = method.parameters.some(parameter => parameter.name === 'location')
   const stat = async ({ sessionId, path }, signal) => {
@@ -202,12 +215,22 @@ export function installPathMenus(ctx, access) {
     const file = target?.kind === 'file' && target.value
     const redundant = file?.paneId && checked.get(file)?.ok &&
       panesOf(ctx.sidebarRight).some(pane => pane.host === 'dock' && pane.id === file.paneId)
-    const actions = pathCopyItems(file ? fileMenuItems(items) : items, target?.kind)
-    const visible = { ...state, items: redundant ? actions.filter(item => item.id !== 'open-in-app.file/sidebar') : actions }
+    let actions = pathCopyItems(file ? fileMenuItems(items) : items, target?.kind)
+    if (remote.getSnapshot() && resourceMenus.has(target?.kind) && target.value.hostId === undefined) {
+      // APK 在这两版 DSH 走文本回退，真正的二进制会在读取后进入不可预览状态。
+      const binary = file && (unviewableBinaryPath(file.path) || /\.apk$/i.test(file.path)) &&
+        !ctx.get('documentPreviews')?.candidates(file.path).length
+      if (origins.get(file)?.previewPath) actions = actions.filter(item => item.id !== 'open-in-app.file/sidebar')
+      actions = remoteMenu(actions, t, binary)
+    } else if (redundant) actions = actions.filter(item => item.id !== 'open-in-app.file/sidebar')
+    const visible = { ...state, items: actions }
     return createElement(Native, { ...props, useStore: select => select(visible) })
   })
-  installFolderMenu(ctx)
-  installSidebarMenus(ctx, access, origins, fileTarget)
+  ctx.effect(() => remote.subscribe(() => { if (resourceMenus.has(menus.active.getSnapshot()?.kind)) menus.close() }))
+  installFolderMenu(ctx, remote)
+  installSidebarMenus(ctx, access, origins, fileTarget, remote)
+  installShare(ctx, remote, async (target, signal) =>
+    menuPaths.has(target) ? menuPaths.get(target) : (await stat(target, signal))?.value?.absolutePath)
   installPluginMenu(ctx, (target, signal) => checked.has(target) ? checked.get(target) : stat(target, signal))
   ctx.effect(() => {
     const root = ctx.slots.hostFace().root

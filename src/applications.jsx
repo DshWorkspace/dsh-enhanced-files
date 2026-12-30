@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { OpenTargetButton } from '@deepseek-ai/dsh-client-ui-open-in-app/src/client/OpenTargetButton.tsx'
 import { useFileApplications } from '@deepseek-ai/dsh-client-ui-open-in-app/src/client/file-applications.ts'
+import { APP_LABEL_KEY } from '@deepseek-ai/dsh-client-ui-open-in-app/src/client/applications.ts'
 import { associationCache } from './associations.js'
 import { associationStorage } from './association-storage.js'
 import { name } from './preferences.js'
@@ -16,6 +17,23 @@ export const menuPaths = new WeakMap()
 // 与右键和标题栏共用宿主提供的打开、桌面可用性与反馈，插件不自行启动应用。
 export function nativePathActions(ctx) {
   return ctx.slots.entries(header).find(entry => entry.options.id === 'open-in-app')?.inject?.()
+}
+
+/** 远程目录页通过「更多操作」选择主机应用。沿用文件页的可用清单、成功后的默认选择和启动反馈。 */
+export function directoryApps(ctx, path, native) {
+  const action = ctx.slots.entries('sidebar.right.tab.files.actions').find(entry => entry.options.id === 'open-in-app')
+  const commands = action?.inject()
+  const apps = commands?.hooks.openInAppApps.getSnapshot() ?? []
+  return apps.filter(id => APP_LABEL_KEY[id]).map(id => ({
+    id: 'app:' + id, hostApp: true, icon: { key: 'open-in-app.application', src: commands.iconUrl(id) },
+    label: native('open.title', { app: native(APP_LABEL_KEY[id]) }),
+    disabled: commands.hooks.openInAppLaunch.getSnapshot().phase === 'busy',
+    async run() {
+      const result = await commands.launch(id, path)
+      if (result.kind === 'opened') commands.choose(id)
+      commands.report(result)
+    },
+  }))
 }
 
 // 桌面由 Host 决定。WSL 与 Windows 都通过资源管理器处理 EXE。
@@ -59,12 +77,12 @@ export function fileMenuItems(items) {
   const system = items.find(item => item.id === associationKey + '/open')
   if (!system) return items
   const available = items.some(item => item.id === 'open-in-app.file/reveal' && !item.disabled)
-  return items.filter(item => item !== system).map(item =>
+  return items.filter(item => item !== system && (available || !item.hostApp)).map(item =>
     available && item.id === 'open-in-app.file/open' && (item.disabled || system.runFile) ? system : item)
 }
 
 /** 菜单关闭时 DSH 释放订阅，重新打开需再次校验当前文件目标。 */
-function installAssociationMenu(ctx, source) {
+function installAssociationMenu(ctx, source, changes, remote) {
   const t = ctx.locale.bind(name)
   const native = ctx.locale.bind('open-in-app')
   const checked = new WeakMap()
@@ -73,7 +91,7 @@ function installAssociationMenu(ctx, source) {
     observe(target) {
       const entry = createSnapshotStore(null)
       checked.set(target, entry)
-      return [entry, source, source.getSnapshot().windows]
+      return [entry, source, source.getSnapshot().windows, ...(remote.getSnapshot() ? [changes] : [])]
     },
     resolve(target) {
       const entry = checked.get(target).getSnapshot()
@@ -82,15 +100,21 @@ function installAssociationMenu(ctx, source) {
       const path = menuPaths.get(target) ?? entry?.path
       if (!path) return []
       const runFile = runOnDesktop(cache.windows.getSnapshot(), path)
+      const open = async application => {
+        const desktop = nativePathActions(ctx)
+        if (cache !== source.getSnapshot() || !desktop?.hooks.openInAppDesktop.getSnapshot()) return
+        desktop.report(await desktop.openPath(path, 'open', application))
+      }
+      const apps = remote.getSnapshot() ? cache.peek(path) ?? [] : []
       return [{
         id: 'open', runFile, icon: { key: 'open-in-app.application' },
         label: runFile ? t('runFile') : native('menu.defaultApp'),
-        async run() {
-          const desktop = nativePathActions(ctx)
-          if (cache !== source.getSnapshot() || !desktop?.hooks.openInAppDesktop.getSnapshot()) return
-          desktop.report(await desktop.openPath(path, 'open'))
-        },
-      }]
+        run: () => open(),
+      }, ...apps.filter(app => runFile || !app.default).map(app => ({
+        id: 'app:' + app.id, hostApp: true,
+        icon: { key: 'open-in-app.application', src: app.icon }, label: native('open.title', { app: app.name }),
+        run: () => open(app.id),
+      }))]
     },
   }))
   return checked
@@ -133,7 +157,7 @@ function installMenuRefresh(ctx, source, query, checked, changes) {
 }
 
 /** 仅处理本地路径关联。交付物、变更审阅继续通过各自的带授权地址读取。 */
-export function installApplications(ctx) {
+export function installApplications(ctx, remote) {
   ctx.inject(['remote', 'remote.desktopFiles', 'contextMenus', 'slots'], scope => {
     const desktop = scope.remote.desktopFiles
     const query = desktop.applications.bind(desktop)
@@ -144,8 +168,8 @@ export function installApplications(ctx) {
     }
     // 每次连接按 Host 的桌面类型确定关联规则。已挂载的按钮也随连接更换缓存。
     const source = createSnapshotStore(null)
-    const checked = installAssociationMenu(scope, source)
     const changes = createSnapshotStore(0)
+    const checked = installAssociationMenu(scope, source, changes, remote)
     const changed = () => changes.set(changes.getSnapshot() + 1)
     scope.effect(() => {
       let lifetime
@@ -185,10 +209,14 @@ export function installApplications(ctx) {
       const stop = scope.on('connection/reset', connect)
       return () => { stop(); lifetime.abort(); source.getSnapshot().clear(); restore() }
     })
-    for (const slot of [header, empty]) {
+    const directory = 'sidebar.right.tab.files.actions'
+    for (const slot of [header, empty, directory]) {
       adaptPreview(scope, slot, 'open-in-app', Native => function CachedOpenAction(props) {
         const cache = useSyncExternalStore(source.subscribe, source.getSnapshot)
+        const device = useSyncExternalStore(remote.subscribe, remote.getSnapshot)
         if (props.hostId !== undefined) return <Native {...props} />
+        if (device) return null
+        if (slot === directory) return <Native {...props} />
         return <FileButton {...props} cache={cache} prominent={slot === empty} runLabel={t('runFile')} />
       })
     }

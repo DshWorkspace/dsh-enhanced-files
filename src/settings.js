@@ -5,8 +5,8 @@ import { tabLabels } from './tab-labels.js'
 import { addressLabels } from './address-labels.js'
 import { quickLabels } from './quick-labels.js'
 import { menuLabels } from './menu-labels.js'
-import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
-import { createElement as h, useState } from 'react'
+import { SegmentedControl, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { createElement as h, useId, useState } from 'react'
 import { defaults, pathPreferences } from './preferences.js'
 
 import row from '@deepseek-ai/dsh-client-ui-theme/src/client/FontSizeRow.module.css'
@@ -30,6 +30,9 @@ export const dictionaries = {
     convertWslPaths: '转换 WSL 盘符路径',
     windowsBackslashes: 'Windows 盘符使用反斜杠',
     copySimplifiedPath: '允许复制主目录相对路径（~）',
+    fileMode: '文件操作模式', auto: '自动', local: '本机', remote: '远程',
+    localMode: '优先在主机桌面打开文件。仅保存在当前浏览器。',
+    remoteMode: '优先在当前设备预览和下载。仅保存在当前浏览器。',
     installPlugin: '作为插件安装',
     installFailed: '无法打开插件安装，请检查连接和安装权限。',
     saveFailed: '无法保存文件增强设置',
@@ -52,13 +55,19 @@ export const dictionaries = {
     convertWslPaths: 'Convert WSL drive paths',
     windowsBackslashes: 'Use backslashes in Windows drive paths',
     copySimplifiedPath: 'Allow copying home-relative paths (~)',
+    fileMode: 'File action mode', auto: 'Auto', local: 'Local', remote: 'Remote',
+    localMode: 'Open files on the host desktop. Saved in this browser only.',
+    remoteMode: 'Prefer preview and download on this device. Saved in this browser only.',
     installPlugin: 'Install as plugin',
     installFailed: 'Could not open the plugin installer. Check the connection and installation permissions.',
     saveFailed: 'Could not save Enhanced Files settings',
   },
 }
 
-export function Preferences({ t, usePreferences, setPreference, legacy }) {
+export function Preferences({ t, usePreferences, setPreference, legacy, useFileMode, useRemoteMode, setFileMode }) {
+  const id = useId()
+  const mode = useFileMode(value => value === 'local' || value === 'remote' ? value : 'auto')
+  const remote = useRemoteMode(value => value)
   const snapshot = usePreferences(state => state)
   const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -77,6 +86,15 @@ export function Preferences({ t, usePreferences, setPreference, legacy }) {
 
   const disabled = snapshot.status !== 'ready' || !snapshot.writable || saving
   return h('div', null,
+    h('div', { className: row.row + ' ' + row.stacked },
+      h('div', { className: row.rowText },
+        h('span', { className: row.title }, t('fileMode')),
+        h('span', { className: row.desc, role: 'tabpanel', id: id + '-' + mode + '-panel',
+          'aria-labelledby': id + '-' + mode }, t(remote ? 'remoteMode' : 'localMode'))),
+      h(SegmentedControl, {
+        id, label: t('fileMode'), value: mode, onChange: setFileMode,
+        options: ['auto', 'local', 'remote'].map(value => ({ value, label: t(value) })),
+      })),
     legacy && h('p', null, t('legacy')),
     Object.entries(defaults).map(([field, initial]) => {
       if (field in pathPreferences && (legacy || (field !== 'simplifyPaths' && snapshot.value?.simplifyPaths === false))) return null

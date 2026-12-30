@@ -31,8 +31,8 @@ export function pathCopyItems(items, kind) {
 export function tabCopies(items, kind, select) {
   return items.filter(item => item.id === fullId || item.id === formatsId || item.id === 'open-in-app.' + kind + '/copyPath')
     .map(item => item.children
-      ? { ...item, children: item.children.map(child => ({ ...child, run: () => select(child.id) })) }
-      : { ...item, run: () => select(item.id) })
+      ? { ...item, resourceAction: item.id, children: item.children.map(child => ({ ...child, run: () => select(child.id) })) }
+      : { ...item, resourceAction: item.id, run: () => select(item.id) })
 }
 
 export function installPathCopies(ctx, config, legacy, projectOf, directoryOf) {

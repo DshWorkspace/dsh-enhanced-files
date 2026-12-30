@@ -20,6 +20,7 @@ import { checkTemporaryPreview } from './preview-web.mjs'
 import { checkHistory } from './history-web.mjs'
 import { checkTabManagement } from './tab-web.mjs'
 import { checkFileToolbar } from './file-toolbar-web.mjs'
+import { checkFileMode } from './file-mode-web.mjs'
 import { checkMenus } from './menu-web.mjs'
 import { checkTerminalMenu, observeTerminalInput } from './terminal-web.mjs'
 import { checkLabelUpdates } from './labels-web.mjs'
@@ -36,6 +37,7 @@ const chromiumPath = process.env.CHROMIUM_BIN
 const codexPack = process.env.CODEX_PACK
 const terminalPack = process.env.GLOBAL_TERMINAL_PACK
 const pickerOnly = process.env.PICKER_ONLY === '1'
+const fileModeOnly = process.env.FILE_MODE_ONLY === '1'
 const pack = resolve(process.argv[2] ?? join(root, 'artifacts', `${pkg.name}-${pkg.version}.tgz`))
 await mkdir(runtime, { recursive: true })
 const home = await mkdtemp(join(runtime, 'web-'))
@@ -176,6 +178,7 @@ async function runWeb() {
     ...(terminalPack && { SHELL: '/bin/zsh', ZDOTDIR: home }),
   }
   const packages = codex ? [pack, resolve(codexPack)] : [pack]
+  if (process.env.MOBILE_PACK) packages.push(resolve(process.env.MOBILE_PACK))
   if (terminalPack) packages.push(resolve(terminalPack))
   if (reinstall) packages.push(reinstall.pack)
   if (process.env.LEGACY_PACK) packages.push(resolve(process.env.LEGACY_PACK))
@@ -202,7 +205,7 @@ async function runWeb() {
   browser = await (useFirefox ? firefox : chromium).launch({
     executablePath: useFirefox || chromiumPath, headless: true, env: { ...process.env, TMPDIR: runtime },
   })
-  if (!pickerOnly) await checkLabelUpdates(browser)
+  if (!pickerOnly && !fileModeOnly) await checkLabelUpdates(browser)
   const context = await browser.newContext({ viewport: { width: 1440, height: 950 }, locale: 'en-US',
     permissions: useFirefox ? [] : ['clipboard-read', 'clipboard-write'] })
   page = await context.newPage()
@@ -262,7 +265,7 @@ async function runWeb() {
   const tree = page.getByRole('tree')
   // 初始草稿插入列表后其他工作区会下移，等待它占位再悬停。
   await tree.locator('[data-row-key^="session:"]').first().waitFor()
-  await checkPicker(page, home, alpha, pickerOnly)
+  if (!fileModeOnly) await checkPicker(page, home, alpha, pickerOnly)
   if (pickerOnly) return
   const alphaRow = tree.getByText('Alpha', { exact: true })
   await tree.getByText('Windows paths', { exact: true }).hover()
@@ -276,6 +279,7 @@ async function runWeb() {
   await draft.pressSequentially('Show the path fixtures')
   await send.click()
   await chat.getByText('Fixture response complete.', { exact: true }).waitFor()
+  if (fileModeOnly) return checkFileMode(page, alpha, url)
   await checkMarkdown(page, true)
   if (process.env.FIREFOX_BIN) await checkFirefoxMarkdown(url, runtime)
   await checkDirectories(page, alpha, external)
@@ -298,6 +302,7 @@ async function runWeb() {
   await observed.waitFor({ state: 'detached' })
   await checkPreview(page)
   await checkApplications(page)
+  await checkFileMode(page, alpha, url)
   await checkPluginInstall(page, alpha, reinstall)
   if (process.env.LEGACY_PACK) {
     await chat.getByText('Local folder', { exact: true }).click({ button: 'right' })
