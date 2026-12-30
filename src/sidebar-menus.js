@@ -49,7 +49,6 @@ async function tabActions(ctx, target, signal, remote) {
 /** 标签按右击时的真实目标取操作。行与空白区共享目录菜单，保留宿主对文件和路径的原有贡献。 */
 export function installSidebarMenus(ctx, access, origins, fileTarget, remote) {
   const t = ctx.locale.bind(name)
-  const sidebar = ctx.locale.bind('sidebarFiles')
   const favorite = target => ({
     id: 'favorite', label: t('addFavorite'), icon: access.isFavorite(target) ? checkIcon : undefined,
     run: () => access.toggle(target),
@@ -61,10 +60,7 @@ export function installSidebarMenus(ctx, access, origins, fileTarget, remote) {
   for (const type of ['tab', 'directory', 'file']) {
     ctx.effect(() => ctx.contextMenus.register({
       id: name + '.sidebar', target: type, order: type === 'tab' ? 50 : 95,
-      observe(value) {
-        const visibility = origins.get(value)?.visibility
-        return visibility ? [access, visibility] : [access]
-      },
+      observe: () => [access],
       async resolve(value, signal) {
         const { sessionId, tab } = value
         if (value.hostId !== undefined || !access.getSnapshot().enabled) return []
@@ -85,20 +81,15 @@ export function installSidebarMenus(ctx, access, origins, fileTarget, remote) {
           signal.throwIfAborted()
           inherited = await tabActions(ctx, resource, signal, remote.getSnapshot())
         } else if (origin.tab) return []
-        const { commands, visibility } = origin ?? {}
+        const commands = origin?.commands
         const open = (mode, label) => ({
           id: mode, label, disabled: mode === 'split' && !canSplit(ctx.sidebarRight, sessionId, paneId),
           run: () => openTarget(ctx, sessionId, target, mode, paneId),
         })
         if (commands) {
-          const hidden = visibility.getSnapshot()
           actions.push(
-            { id: 'reload', label: sidebar('reload'), run: commands.refresh },
             { id: 'collapse', label: t('collapseAll'), run: commands.collapse, disabled: !commands.collapse },
             ...viewMenu(commands.view, t),
-            { id: 'hidden', label: sidebar('search.showHidden'), icon: hidden ? checkIcon : undefined, run: () => visibility.set(!hidden) },
-            { id: 'search', label: t('searchHere'), run: commands.search },
-            open('duplicate', t('newTab')),
           )
         } else {
           actions.push(tab ? open('duplicate', t('duplicateTab')) : open('background', t('openBackground')),
@@ -121,7 +112,7 @@ export function installSidebarMenus(ctx, access, origins, fileTarget, remote) {
           })
         }
         // 系统打开会解析符号链接，收藏必须与行内星标使用相同的列表路径。
-        actions.push(favorite(origin?.path ? { kind, path: origin.path } : target))
+        if (!commands) actions.push(favorite(origin?.path ? { kind, path: origin.path } : target))
         if (inherited) actions.push(...inherited.copy, ...inherited.desktop, ...inherited.draft, ...inherited.device)
         return actions
       },

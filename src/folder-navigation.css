@@ -87,10 +87,10 @@
   [data-folder-access] [data-folder-action="quickAccess"] span { display: none; }
 }
 @container (max-width: 395px) {
-  [data-folder-host="page"] [data-files-reload] { display: none; }
+  [data-folder-access] [data-folder-action="recent"] span { display: none; }
 }
 @container (max-width: 349px) {
-  [data-folder-access] [data-folder-action="recent"] span { display: none; }
+  [data-folder-access] [data-folder-action="favorites"] span { display: none; }
 }
 @container (max-width: 319px) {
   [data-folder-access] button[data-folder-action="quickAccess"] { display: none; }

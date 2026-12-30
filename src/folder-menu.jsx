@@ -30,8 +30,6 @@ export function FolderMenu({ rowMenu, files, children, entry }) {
   const pane = files.useStore(state => state.byPane[paneId])
   const menu = rowMenu.blank(entry.root, {
     view: pane?.search ? undefined : view,
-    refresh: () => files.refresh(paneId),
-    search: () => files.focus(paneId),
     collapse: collapseCommand(files, paneId, pane),
   })
   const blank = event => event.target.closest('[data-files-body]') &&

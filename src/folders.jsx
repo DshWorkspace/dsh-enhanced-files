@@ -104,9 +104,9 @@ function FolderPage({ ctx, initial, project, info, props, visibility, external, 
   const openBackground = useCallback((path, kind, params) =>
     openTarget(ctx, sessionId, { path, kind }, 'background', info.panel.id, params), [ctx, sessionId, info.panel.id])
   const rowMenu = useMemo(() => ({
-    ...folderRowMenu(menu.getTriggerProps, enter, openBackground, info.panel.id, visibility, sessionId, preview),
+    ...folderRowMenu(menu.getTriggerProps, enter, openBackground, info.panel.id, sessionId, preview),
     sessionId, selection,
-  }), [menu, enter, openBackground, info.panel.id, visibility, sessionId, preview, selection])
+  }), [menu, enter, openBackground, info.panel.id, sessionId, preview, selection])
   const accessory = useMemo(() => folderAccessory(enter, view?.links, t,
     path => rowMenu.getTriggerProps({ kind: 'directory', value: { sessionId, path } }), access),
     [enter, view, t, rowMenu, sessionId, access])

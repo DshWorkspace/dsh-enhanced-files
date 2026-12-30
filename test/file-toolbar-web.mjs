@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { checkBlankMenu } from './menu-web.mjs'
 
 /** 检查鼠标实际命中的节点，覆盖文字、左边距和右侧空白处的原生 title 继承。 */
 export async function checkPathHover(anchor) {
@@ -122,8 +123,9 @@ export async function checkFileToolbar(page, home, workspace) {
   await checkPathHover(title)
   await page.keyboard.press('Escape')
   await popup.waitFor({ state: 'hidden' })
+  await files.locator('[data-files-reload]').click()
   await files.locator('[data-folder-more] button').click()
-  await menu.getByText('Reload', { exact: true }).waitFor()
+  await checkBlankMenu(menu)
   await page.keyboard.press('Escape')
   await menu.waitFor({ state: 'hidden' })
   await title.click()

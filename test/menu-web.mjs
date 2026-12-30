@@ -8,6 +8,14 @@ export async function checkMenuMark(menu, label, checked) {
   assert.equal(await item.locator('[data-icon="dsw-icon-check-outline-regular"]').isVisible(), checked, label)
 }
 
+/** 等视图操作加载后，检查空白区和「更多操作」都不重复工具栏按钮。 */
+export async function checkBlankMenu(menu) {
+  await menu.getByText('Filter this folder', { exact: true }).waitFor()
+  for (const label of ['Reload', 'Show hidden entries', 'Search in this folder', 'Add to favorites', 'Open in new tab']) {
+    assert.equal(await menu.getByText(label, { exact: true }).count(), 0, label)
+  }
+}
+
 /** 在文件页测试原生菜单的扩展项。每次都从用户操作出发，检查目标实际落在对应目录或草稿。 */
 export async function checkMenus(page, workspace) {
   const files = page.locator('[data-files-page]:visible')
@@ -58,14 +66,30 @@ export async function checkMenus(page, workspace) {
   }
 
   const body = files.locator('[data-files-body]')
+  const linked = join(workspace, 'nested', 'linked.txt')
+  const search = files.locator('[data-files-search]')
+  const toggle = files.locator('[data-files-search-toggle]')
+  await body.press('Shift+F10')
+  await checkBlankMenu(menu)
+  await choose('Filter this folder')
+  const filter = body.locator('[data-directory-filter] input')
+  await filter.fill('linked.txt')
+  await body.locator('[data-folder-filter-empty]').waitFor()
+  if (!await search.isVisible()) await toggle.click()
+  await search.fill('linked.txt')
+  await row(linked).waitFor()
+  // 收起搜索栏会保留查询，清空关键词才会回到之前过滤过的目录树。
+  await search.fill('')
+  await toggle.click()
+  await body.locator('[data-folder-filter-empty]').waitFor()
+  assert.equal(await filter.inputValue(), 'linked.txt')
+  await filter.press('Escape')
+
   const hidden = row(join(workspace, '.private.txt'))
-  const eye = files.locator('[data-files-show-hidden]')
+  const eye = files.locator('[data-files-show-hidden]:visible')
   assert.equal(await eye.getAttribute('aria-pressed'), 'false')
   for (const shown of [false, true]) {
-    await body.press('Shift+F10')
-    await checkMenuMark(menu, 'Show hidden entries', shown)
-    assert.equal(await command('Open in sidebar').count(), 0)
-    await choose('Show hidden entries')
+    await eye.click()
     await hidden.waitFor({ state: shown ? 'hidden' : 'visible' })
     assert.equal(await eye.getAttribute('aria-pressed'), String(!shown))
   }
@@ -74,11 +98,11 @@ export async function checkMenus(page, workspace) {
   for (const saved of [false, true]) {
     await nested.click(right)
     await checkMenuMark(menu, 'Add to favorites', saved)
+    assert.equal(await command('Search in this folder').count(), 1)
     assert.equal(await command('Open in sidebar').count(), 0)
     await choose('Add to favorites')
   }
   if (await nested.getAttribute('aria-expanded') === 'false') await nested.click()
-  const linked = join(workspace, 'nested', 'linked.txt')
   await row(linked).click(right)
   await command('Copy as').waitFor()
   assert.equal(await command('Open in sidebar').count(), 0)
@@ -102,13 +126,13 @@ export async function checkMenus(page, workspace) {
   await extra.click()
   await files.locator('[data-files-root="' + empty + '"] [data-files-row="empty"]').waitFor()
   await blank()
+  await checkBlankMenu(menu)
   assert.equal(await menu.getByRole('menuitem', { name: 'Collapse all' }).isDisabled(), true)
   assert.equal(await command('Open in sidebar').count(), 0)
   await choose('Copy full path')
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), empty)
-  await blank()
-  await choose('Search in this folder')
-  await files.locator('[data-files-search]:visible').waitFor()
+  await toggle.click()
+  await search.waitFor()
 
   // 改变独立标签的浏览根，再从其他标签右击它。必须取它的当前位置。
   await files.locator('[data-folder-action="up"]').click()
@@ -127,7 +151,6 @@ export async function checkMenus(page, workspace) {
   await extra.click({ button: 'middle' })
   assert.equal(await tabs.count(), count)
   await body.press('Shift+F10')
-  await checkMenuMark(menu, 'Show hidden entries', false)
   await choose('Collapse all')
   assert.equal(await nested.getAttribute('aria-expanded'), 'false')
 
@@ -141,5 +164,5 @@ export async function checkMenus(page, workspace) {
   assert.match(await draft.textContent(), /Draft before folder/)
   await draft.press('Control+a')
   await draft.press('Backspace')
-  console.log('通过路径浮层与右键菜单切换、隐藏项和收藏勾选、文件树定位、空目录、折叠、后台标签菜单和目录引用检查。')
+  console.log('通过空白区菜单、当前层过滤与递归搜索、隐藏项、收藏、文件树定位、空目录、折叠、后台标签菜单和目录引用检查。')
 }

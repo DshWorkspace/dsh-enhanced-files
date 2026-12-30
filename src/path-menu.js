@@ -68,13 +68,13 @@ export function pathHeaderMenu(trigger, paneId, previewPath) {
 }
 
 /** 只装饰 FileNavigator 为列表行生成的目标，保留原生文件类型、面板与键盘菜单绑定。 */
-export function folderRowMenu(trigger, enter, openInBackground, paneId, visibility, sessionId, preview) {
+export function folderRowMenu(trigger, enter, openInBackground, paneId, sessionId, preview) {
   return {
     paneId,
     header: pathHeaderMenu(trigger, paneId),
     blank(path, commands) {
       const value = { sessionId, path }
-      origins.set(value, { paneId, commands, visibility })
+      origins.set(value, { paneId, commands })
       const target = { kind: 'directory', value }
       return { target, ...trigger(target) }
     },
