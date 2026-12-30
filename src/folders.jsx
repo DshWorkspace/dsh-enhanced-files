@@ -155,7 +155,7 @@ export function installFolders(ctx, config, remote) {
   ctx.inject(['remote', 'sessions', 'workspaces', 'uiWorkspace', 'locale', 'slots', 'contextMenus', 'sidebarRight', 'sidebarRightTabs', 'remote.workspaceFiles', 'typert'], scope => {
     const access = quickAccess(scope)
     installPathMenus(scope, access, remote)
-    const visibility = installHiddenFiles(scope, scope.locale.bind('sidebarFiles'))
+    const visibility = installHiddenFiles(scope, scope.locale.bind('sidebarFiles'), config.showHidden)
     const t = scope.locale.bind(name)
     scope.inject(['shortcuts', 'remoteAccess'], child => {
       const browser = child.locale.bind('directory-browser')

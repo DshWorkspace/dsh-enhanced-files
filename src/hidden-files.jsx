@@ -1,11 +1,9 @@
 import { useSyncExternalStore } from 'react'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { IconEyeOffOutlineRegular, IconEyeOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import css from '@deepseek-ai/dsh-client-ui-sidebar-files/src/client/FilesBody.module.css'
 import { name } from './preferences.js'
 import './hidden-files.css'
 
-const storageKey = `${name}.show-hidden`
 const actions = 'sidebar.right.tab.files.actions'
 const navigatorSlot = 'sidebar.files.navigator'
 
@@ -84,16 +82,19 @@ function bindNavigator(entry, visibility) {
   }
 }
 
-/** 站点级开关只影响侧栏文件浏览。原生工作区的其他搜索选项继续独立保存。 */
-export function installHiddenFiles(ctx, t) {
-  const visibility = createSnapshotStore(false, { persist: { name: storageKey } })
-  ctx.effect(() => {
-    const sync = event => {
-      if (event.key === storageKey || event.key === null) visibility.set(localStorage.getItem(storageKey) === 'true')
-    }
-    window.addEventListener('storage', sync)
-    return () => window.removeEventListener('storage', sync)
-  })
+// 所有入口读取同一行配置。设置页被停用时仍然能查看文件。
+export function installHiddenFiles(ctx, t, showHidden) {
+  const translate = ctx.locale.bind(name)
+  const visibility = {
+    getSnapshot: () => showHidden.get(),
+    subscribe: listener => showHidden.subscribe(listener),
+    async set(value) {
+      try {
+        if (await ctx.get('configForms')?.get(name).set('showHidden', value)) return
+      } catch {}
+      ctx.contextMenus.notify(translate('saveFailed'), false)
+    },
+  }
   // DSH 先注册导航工厂，随后声明文件页的操作区。两个改动都随操作区一同启停。
   ctx.slots.inject(actions, function* () {
     yield bindNavigator(ctx.slots.hostFace().factoryOf(navigatorSlot), visibility)
