@@ -58,8 +58,15 @@
   text-overflow: ellipsis;
 }
 
-[data-file-details]:last-child {
-  margin-inline-end: 28px;
+/* 星标和深入各占一个原生按钮位。文件、目录和没有操作的行共用同一条列边界。 */
+[data-file-tools] {
+  display: grid;
+  grid-template-columns: repeat(2, 28px);
+  align-items: center;
+}
+
+[data-file-tools] [data-folder-action="enter"] {
+  grid-column: 2;
 }
 
 @container (max-width: 420px) {
